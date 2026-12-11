@@ -51,10 +51,10 @@ function Pasos({ actual, puedeAvanzar, irA }) {
                 activo ? 'bg-marino-50 font-medium text-marino-700' : habilitado ? 'text-slate-500 hover:text-marino-700' : 'text-slate-300'
               }`}
             >
-              <span className="mr-1.5 tabular-nums opacity-60">{n}</span>
-              {nombre}
+              <span className="tabular-nums opacity-60">{n}</span>
+              <span className={activo ? 'ml-1.5' : 'ml-1.5 hidden sm:inline'}>{nombre}</span>
             </button>
-            {n < PASOS.length && <span className="h-px w-4 bg-slate-200" />}
+            {n < PASOS.length && <span className="h-px w-2 bg-slate-200 sm:w-4" />}
           </li>
         )
       })}
@@ -510,7 +510,12 @@ function Tabla({ puntos, antes = [] }) {
                 <td className="px-5 py-4 text-slate-600">{p.mi_posicion}</td>
                 <td className="px-5 py-4 text-slate-600">
                   {p.su_posicion}
-                  {p.evidencia && <p className="mt-2 border-l-2 border-slate-200 pl-2 text-xs italic text-slate-400">{p.evidencia}</p>}
+                  {p.evidencia && (
+                    <div className="mt-2 border-l-2 border-slate-200 pl-2 text-xs">
+                      <p className="italic text-slate-500">“{p.evidencia.replace(/^["“”]+|["“”]+$/g, '')}”</p>
+                      {p.fuente && <p className="mt-1 text-slate-400">— {p.fuente}</p>}
+                    </div>
+                  )}
                 </td>
                 <td className="px-5 py-4">
                   <ChipEstado estado={p.estado} />
@@ -518,6 +523,7 @@ function Tabla({ puntos, antes = [] }) {
                 </td>
                 <td className="px-5 py-4">
                   <Riesgo nivel={p.riesgo} />
+                  {p.motivo_riesgo && <p className="mt-1.5 max-w-[180px] text-xs leading-snug text-slate-500">{p.motivo_riesgo}</p>}
                 </td>
                 <td className="px-5 py-4 text-slate-700">{p.siguiente_accion}</td>
               </tr>
@@ -552,12 +558,18 @@ function Tarjetas({ puntos, antes = [] }) {
             <div>
               <p className="etiqueta">Su posición</p>
               <p className="mt-1 text-sm leading-relaxed text-slate-700">{p.su_posicion}</p>
-              {p.evidencia && <p className="mt-2 text-xs italic text-slate-400">{p.evidencia}</p>}
+              {p.evidencia && (
+                <div className="mt-2 text-xs">
+                  <p className="italic text-slate-500">“{p.evidencia.replace(/^["“”]+|["“”]+$/g, '')}”</p>
+                  {p.fuente && <p className="mt-1 text-slate-400">— {p.fuente}</p>}
+                </div>
+              )}
             </div>
           </div>
           <div className="mt-auto pt-5">
             <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-4">
               <Riesgo nivel={p.riesgo} />
+              {p.motivo_riesgo && <p className="text-xs leading-snug text-slate-500">{p.motivo_riesgo}</p>}
               <p className="text-sm leading-relaxed text-slate-700">
                 <span className="font-medium text-marino-900">Siguiente acción: </span>
                 {p.siguiente_accion}
@@ -634,12 +646,12 @@ function Mapa({ analisis, anterior, onAgregar, filtro, setFiltro, vista, setVist
                 <button
                   key={clave}
                   onClick={() => setFiltro(activo ? null : clave)}
-                  className={`min-w-[132px] rounded-xl border px-4 py-3 text-left transition ${
+                  className={`min-w-0 rounded-xl border px-3 py-3 sm:min-w-[132px] sm:px-4 text-left transition ${
                     activo ? 'border-marino-700 bg-marino-50' : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <span className={`h-1.5 w-1.5 rounded-full ${e.punto}`} />
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${e.punto}`} />
                     {e.plural}
                   </span>
                   <span className="mt-0.5 block font-serif text-2xl font-medium tabular-nums text-marino-900">{conteo[clave]}</span>
@@ -762,7 +774,34 @@ function BotonCopiar({ texto, etiqueta = 'Copiar', primario = false }) {
 
 /* ---------------- Pantalla 3 ---------------- */
 
-function Correo({ correo, setCorreo, pendientes, onVolver, onClausulas }) {
+const PALABRAS_VACIAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'por', 'en', 'y', 'o', 'a', 'al', 'con', 'para', 'su', 'sus'])
+
+function temaMencionado(tema, texto) {
+  const t = normalizar(texto)
+  const palabras = normalizar(tema)
+    .split(' ')
+    .filter((w) => w.length > 3 && !PALABRAS_VACIAS.has(w))
+  if (!palabras.length) return true
+  // Basta con que aparezca la raíz de alguna palabra clave del tema.
+  return palabras.some((w) => t.includes(w.slice(0, Math.max(5, w.length - 2))))
+}
+
+function Correo({ correo, setCorreo, puntos, pendientes, onVolver, onClausulas }) {
+  const abiertos = puntos.filter((p) => p.estado !== 'aceptado')
+  const omitidos = abiertos.filter((p) => !temaMencionado(p.tema, correo))
+  const tieneSalvedad = /no se consideran? acept|sujet[oa] a la versi[oó]n final|nada (se considera|est[aá]) acordado/i.test(correo)
+
+  const agregarSeccion = () => {
+    const lista = (omitidos.length ? omitidos : abiertos)
+      .map((p) => `- ${p.tema}: ${ESTADOS[p.estado].etiqueta.toLowerCase()}. ${p.siguiente_accion}`)
+      .join('\n')
+    const salvedad = 'Los temas abiertos no se consideran aceptados mientras no los cerremos por escrito, y el acuerdo queda sujeto a la versión final del contrato.'
+    const bloque = `\n\nPuntos por confirmar:\n${lista}${tieneSalvedad ? '' : '\n\n' + salvedad}`
+    // Se inserta antes de la despedida si la encuentra.
+    const m = correo.match(/\n\s*(saludos|un saludo|quedo atent[oa]|gracias)[^\n]*\n?[^\n]*$/i)
+    setCorreo(m ? correo.slice(0, m.index).trimEnd() + bloque + '\n\n' + correo.slice(m.index).trimStart() : correo.trimEnd() + bloque)
+  }
+
   return (
     <div className="aparecer grid gap-6 lg:grid-cols-[1fr_320px]">
       <section className="tarjeta p-6 md:p-8">
@@ -773,6 +812,23 @@ function Correo({ correo, setCorreo, pendientes, onVolver, onClausulas }) {
           </div>
           <BotonCopiar texto={correo} etiqueta="Copiar correo" primario />
         </div>
+        {(omitidos.length > 0 || (abiertos.length > 0 && !tieneSalvedad)) && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="max-w-xl">
+              {omitidos.length > 0 ? (
+                <>
+                  El correo no menciona {omitidos.length === 1 ? 'un tema abierto' : `${omitidos.length} temas abiertos`}:{' '}
+                  <span className="font-medium">{omitidos.map((p) => p.tema).join(', ')}</span>. Callar puede leerse como aceptación tácita.
+                </>
+              ) : (
+                'El correo no aclara que los temas abiertos no se consideran aceptados.'
+              )}
+            </p>
+            <button className="btn-secundario border-amber-300 bg-white px-4 py-1.5" onClick={agregarSeccion}>
+              Agregar "Puntos por confirmar"
+            </button>
+          </div>
+        )}
         <textarea
           className="w-full resize-y rounded-xl border border-slate-200 bg-white p-6 font-serif text-[17px] leading-8 text-slate-800 outline-none focus:border-marino-700 focus:ring-4 focus:ring-marino-100"
           style={{ minHeight: 480 }}
@@ -833,10 +889,33 @@ function TextoEditable({ valor, onChange }) {
   )
 }
 
-function Clausulas({ puntos, clausulas, setClausula, onVolver }) {
-  const visibles = puntos.map((p, i) => ({ p, i })).filter(({ i }) => clausulas[i])
-  const todas = visibles.map(({ i }) => clausulas[i]).join('\n\n')
-  const acordadas = visibles.filter(({ p }) => p.estado === 'aceptado').length
+function Clausulas({ puntos, clausulas, setClausula, lineasRojas, onVolver }) {
+  const [redactando, setRedactando] = useState({})
+  const [errores, setErrores] = useState({})
+  const todos = puntos.map((p, i) => ({ p, i }))
+  const conTexto = todos.filter(({ i }) => clausulas[i]?.trim())
+  const faltantes = todos.filter(({ i }) => !clausulas[i]?.trim())
+  const todas = conTexto.map(({ i }) => clausulas[i]).join('\n\n')
+  const acordadas = conTexto.filter(({ p }) => p.estado === 'aceptado').length
+
+  const redactar = async (p, i) => {
+    setRedactando((r) => ({ ...r, [i]: true }))
+    setErrores((e) => ({ ...e, [i]: '' }))
+    try {
+      const r = await fetch('/api/analizar', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ modo: 'clausula', punto: p, lineasRojas }),
+      })
+      const datos = (r.headers.get('content-type') || '').includes('application/json') ? await r.json() : {}
+      if (!r.ok || !datos.redaccion) throw new Error(datos.error === 'sin_api_key' || !datos.error ? 'No hay conexión con el servicio de redacción.' : datos.error)
+      setClausula(i, datos.redaccion)
+    } catch (e) {
+      setErrores((x) => ({ ...x, [i]: e.message || 'No se pudo redactar.' }))
+    } finally {
+      setRedactando((r) => ({ ...r, [i]: false }))
+    }
+  }
 
   return (
     <div className="aparecer flex flex-col gap-6">
@@ -844,40 +923,65 @@ function Clausulas({ puntos, clausulas, setClausula, onVolver }) {
         <div>
           <h2 className="font-serif text-3xl font-medium text-marino-900">Cláusulas</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
-            Redacción sugerida para llevar al contrato: {acordadas} con texto acordado y {visibles.length - acordadas} como propuesta para la siguiente ronda. Puedes
-            editar cada una antes de copiarla. Revísalas antes de integrarlas al documento.
+            {puntos.length} {puntos.length === 1 ? 'tema' : 'temas'} en la negociación: {acordadas} con texto acordado, {conTexto.length - acordadas} como propuesta para la
+            siguiente ronda{faltantes.length > 0 && ` y ${faltantes.length} sin redacción todavía`}. Puedes editar cada una antes de copiarla; revísalas antes de
+            integrarlas al documento.
           </p>
         </div>
-        {visibles.length > 0 && <BotonCopiar texto={todas} etiqueta="Copiar todas" primario />}
+        {conTexto.length > 0 && <BotonCopiar texto={todas} etiqueta="Copiar todo" primario />}
       </section>
 
-      {visibles.length === 0 ? (
-        <div className="tarjeta p-8 text-sm text-slate-500">Este análisis no incluye redacción de cláusulas. Vuelve a analizar la negociación para generarlas.</div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {visibles.map(({ p, i }, n) => {
-            const final = p.estado === 'aceptado'
-            return (
-              <article key={i} className="tarjeta aparecer p-6 md:p-8" style={{ animationDelay: `${n * 50}ms` }}>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <h3 className="font-medium text-marino-900">{p.tema}</h3>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${final ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
-                    >
-                      {final ? 'Texto acordado' : 'Propuesta'}
-                    </span>
-                  </div>
-                  <BotonCopiar texto={clausulas[i]} />
+      {faltantes.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p>
+            Falta la redacción de: <span className="font-medium">{faltantes.map(({ p }) => p.tema).join(', ')}</span>. El análisis no la generó; puedes pedirla tema por
+            tema.
+          </p>
+          <button
+            className="btn-secundario border-amber-300 bg-white px-4 py-1.5"
+            onClick={() => faltantes.forEach(({ p, i }) => redactar(p, i))}
+            disabled={faltantes.some(({ i }) => redactando[i])}
+          >
+            Redactar las faltantes
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-4">
+        {todos.map(({ p, i }, n) => {
+          const final = p.estado === 'aceptado'
+          const tiene = !!clausulas[i]?.trim()
+          return (
+            <article key={i} className="tarjeta aparecer p-6 md:p-8" style={{ animationDelay: `${n * 50}ms` }}>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="font-medium text-marino-900">{p.tema}</h3>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                      !tiene ? 'bg-slate-100 text-slate-600' : final ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {!tiene ? 'Sin redacción' : final ? 'Texto acordado' : 'Propuesta'}
+                  </span>
                 </div>
+                {tiene && <BotonCopiar texto={clausulas[i]} />}
+              </div>
+              {tiene ? (
                 <div className={`border-l-2 pl-5 ${final ? 'border-emerald-400' : 'border-amber-300'}`}>
                   <TextoEditable valor={clausulas[i]} onChange={(v) => setClausula(i, v)} />
                 </div>
-              </article>
-            )
-          })}
-        </div>
-      )}
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 p-4">
+                  <p className="text-sm text-slate-500">{errores[i] || `Siguiente acción: ${p.siguiente_accion}`}</p>
+                  <button className="btn-secundario px-4 py-1.5" onClick={() => redactar(p, i)} disabled={redactando[i]}>
+                    {redactando[i] ? 'Redactando…' : 'Redactar esta cláusula'}
+                  </button>
+                </div>
+              )}
+            </article>
+          )
+        })}
+      </div>
 
       <div>
         <button className="btn-secundario" onClick={onVolver}>
@@ -899,7 +1003,7 @@ export default function App() {
   const [correo, setCorreo] = useState('')
   const [clausulas, setClausulas] = useState([])
   const [filtro, setFiltro] = useState(null)
-  const [vista, setVista] = useState('tabla')
+  const [vista, setVista] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 768 ? 'tarjetas' : 'tabla'))
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [modoDemo, setModoDemo] = useState(false)
@@ -938,6 +1042,13 @@ export default function App() {
     setCargando(true)
     setAnalisisAnterior(previo)
     const textoAUsar = componerPosturas(posturasAUsar)
+    // El caso de ejemplo usa su análisis precargado: responde al instante en la demo.
+    if (textoAUsar === componerPosturas(POSTURAS_EJEMPLO.map((p) => nuevaPostura(p)))) {
+      await new Promise((res) => setTimeout(res, 900))
+      cargar(ANALISIS_EJEMPLO, true)
+      setCargando(false)
+      return
+    }
     try {
       const r = await fetch('/api/analizar', {
         method: 'POST',
@@ -1043,6 +1154,7 @@ export default function App() {
           <Correo
             correo={correo}
             setCorreo={setCorreo}
+            puntos={analisis.puntos}
             pendientes={analisis.decisiones_pendientes || []}
             onVolver={() => setPantalla(2)}
             onClausulas={() => setPantalla(4)}
@@ -1052,7 +1164,8 @@ export default function App() {
           <Clausulas
             puntos={analisis.puntos}
             clausulas={clausulas}
-            setClausula={(i, v) => setClausulas((c) => c.map((x, j) => (j === i ? v : x)))}
+            setClausula={(i, v) => setClausulas((c) => analisis.puntos.map((_, j) => (j === i ? v : c[j] || '')))}
+            lineasRojas={lineasRojas}
             onVolver={() => setPantalla(3)}
           />
         )}
