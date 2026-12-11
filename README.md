@@ -1,4 +1,4 @@
-# Mapa de Negociación
+# Punto Medio
 
 App web para abogados que negocian contratos por correo y comentarios en documentos. Pegas el hilo, la app ordena cada tema en una tabla (tu posición, la de la contraparte, estado, riesgo y siguiente acción) y prepara un borrador de correo para la siguiente ronda.
 
