@@ -72,6 +72,7 @@ export const ANALISIS_EJEMPLO = {
       riesgo: 'medio',
       siguiente_accion: 'Aceptar la inversión de la carga de la prueba solo si se mantienen expresamente las excluyentes (caso fortuito, vicios propios, embalaje).',
       evidencia: '“la carga de la prueba debe estar del lado del transportista”',
+      cercania: 70,
     },
     {
       tema: 'Tope de responsabilidad',
@@ -81,6 +82,7 @@ export const ANALISIS_EJEMPLO = {
       riesgo: 'alto',
       siguiente_accion: 'Proponer como tope el valor declarado de la mercancía, condicionado a que esté amparado por la póliza y a que el cliente declare el valor por escrito en cada embarque.',
       evidencia: '“Nuestro comité no aprueba ningún tope por debajo del valor de la mercancía.”',
+      cercania: 15,
     },
     {
       tema: 'Plazo de pago',
@@ -90,6 +92,7 @@ export const ANALISIS_EJEMPLO = {
       riesgo: 'bajo',
       siguiente_accion: 'Reflejar en la cláusula 5 y fijar la tasa de interés moratorio.',
       evidencia: '“Pago a 45 días con moratorios: aceptado.”',
+      cercania: 100,
     },
     {
       tema: 'Seguro de carga',
@@ -99,6 +102,7 @@ export const ANALISIS_EJEMPLO = {
       riesgo: 'bajo',
       siguiente_accion: 'Confirmar con la aseguradora que la suma asegurada cubre el valor declarado que se negocie en el tope.',
       evidencia: '“Seguro: aceptado en los términos que comentas.”',
+      cercania: 100,
     },
     {
       tema: 'Penas por retraso',
@@ -108,6 +112,7 @@ export const ANALISIS_EJEMPLO = {
       riesgo: 'medio',
       siguiente_accion: 'Dar seguimiento la próxima semana; no ceder en el tope ni en las exclusiones.',
       evidencia: '“lo estoy revisando con operaciones, te confirmo la próxima semana”',
+      cercania: 40,
     },
     {
       tema: 'Jurisdicción',
@@ -117,6 +122,7 @@ export const ANALISIS_EJEMPLO = {
       riesgo: 'bajo',
       siguiente_accion: 'Aceptar la mediación previa y proponer Guadalajara o, como alternativa, la Ciudad de México como sede neutral.',
       evidencia: '“mediación previa obligatoria de 30 días y, si no hay acuerdo, tribunales de Monterrey”',
+      cercania: 60,
     },
   ],
   decisiones_pendientes: [

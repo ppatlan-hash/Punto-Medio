@@ -1,53 +1,59 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, guardarNegociacion, listarNegociaciones } from './supabase.js'
 import { TEXTO_EJEMPLO, LINEAS_ROJAS_EJEMPLO, ANALISIS_EJEMPLO } from './ejemplo.js'
 
 const ESTADOS = {
-  aceptado: { etiqueta: 'Aceptado', plural: 'aceptados', punto: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-800 ring-emerald-200', tarjeta: 'border-emerald-200 bg-emerald-50/60' },
-  contrapropuesta: { etiqueta: 'Contrapropuesta', plural: 'contrapropuestas', punto: 'bg-amber-400', chip: 'bg-amber-50 text-amber-800 ring-amber-200', tarjeta: 'border-amber-200 bg-amber-50/60' },
-  rechazado: { etiqueta: 'Rechazado', plural: 'rechazados', punto: 'bg-red-500', chip: 'bg-red-50 text-red-800 ring-red-200', tarjeta: 'border-red-200 bg-red-50/60' },
-  pendiente: { etiqueta: 'Pendiente', plural: 'pendientes', punto: 'bg-slate-400', chip: 'bg-slate-100 text-slate-700 ring-slate-200', tarjeta: 'border-slate-200 bg-slate-50' },
+  aceptado: { etiqueta: 'Aceptado', plural: 'Aceptados', punto: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-700' },
+  contrapropuesta: { etiqueta: 'Contrapropuesta', plural: 'Contrapropuestas', punto: 'bg-amber-400', chip: 'bg-amber-50 text-amber-700' },
+  rechazado: { etiqueta: 'Rechazado', plural: 'Rechazados', punto: 'bg-red-500', chip: 'bg-red-50 text-red-700' },
+  pendiente: { etiqueta: 'Pendiente', plural: 'Pendientes', punto: 'bg-slate-400', chip: 'bg-slate-100 text-slate-600' },
 }
 
+const CERCANIA_POR_ESTADO = { aceptado: 100, contrapropuesta: 60, pendiente: 35, rechazado: 10 }
+
 const RIESGOS = {
-  alto: { etiqueta: 'Alto', clase: 'text-red-700', barras: 3 },
-  medio: { etiqueta: 'Medio', clase: 'text-amber-700', barras: 2 },
-  bajo: { etiqueta: 'Bajo', clase: 'text-emerald-700', barras: 1 },
+  alto: { etiqueta: 'Alto', clase: 'text-red-600', barras: 3 },
+  medio: { etiqueta: 'Medio', clase: 'text-amber-600', barras: 2 },
+  bajo: { etiqueta: 'Bajo', clase: 'text-emerald-600', barras: 1 },
 }
 
 const PASOS = ['Captura', 'Mapa', 'Correo']
 
-function Logo() {
+const cercaniaDe = (p) => (typeof p.cercania === 'number' ? p.cercania : CERCANIA_POR_ESTADO[p.estado] ?? 40)
+
+/* ---------------- Piezas ---------------- */
+
+function Logo({ size = 32 }) {
   return (
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-      <rect width="34" height="34" rx="9" fill="#1e3a5f" />
-      <path d="M9 23 L15 13 L19 19 L25 10" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="9" cy="23" r="2.2" fill="#fff" />
-      <circle cx="25" cy="10" r="2.2" fill="#93b4d9" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#1e3a5f" />
+      <line x1="6" y1="16" x2="12.5" y2="16" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="19.5" y1="16" x2="26" y2="16" stroke="#7d9cc2" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="16" cy="16" r="3.2" fill="#fff" />
     </svg>
   )
 }
 
 function Pasos({ actual, puedeAvanzar, irA }) {
   return (
-    <ol className="flex items-center gap-2 text-sm">
+    <ol className="flex items-center gap-1 text-sm">
       {PASOS.map((nombre, i) => {
         const n = i + 1
         const activo = n === actual
         const habilitado = n === 1 || puedeAvanzar
         return (
-          <li key={nombre} className="flex items-center gap-2">
+          <li key={nombre} className="flex items-center gap-1">
             <button
               onClick={() => habilitado && irA(n)}
               disabled={!habilitado}
-              className={`flex items-center gap-2 rounded-full px-3 py-1.5 transition ${
-                activo ? 'bg-marino-700 text-white' : habilitado ? 'text-slate-600 hover:bg-marino-50' : 'text-slate-300'
+              className={`rounded-full px-3 py-1.5 transition ${
+                activo ? 'bg-marino-50 font-medium text-marino-700' : habilitado ? 'text-slate-500 hover:text-marino-700' : 'text-slate-300'
               }`}
             >
-              <span className={`grid h-5 w-5 place-items-center rounded-full text-xs font-semibold ${activo ? 'bg-white text-marino-700' : 'border border-current'}`}>{n}</span>
-              <span className="hidden sm:inline">{nombre}</span>
+              <span className="mr-1.5 tabular-nums opacity-60">{n}</span>
+              {nombre}
             </button>
-            {n < PASOS.length && <span className="h-px w-5 bg-slate-300" />}
+            {n < PASOS.length && <span className="h-px w-4 bg-slate-200" />}
           </li>
         )
       })}
@@ -58,8 +64,8 @@ function Pasos({ actual, puedeAvanzar, irA }) {
 function ChipEstado({ estado }) {
   const e = ESTADOS[estado] || ESTADOS.pendiente
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${e.chip}`}>
-      <span className={`h-2 w-2 rounded-full ${e.punto}`} />
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${e.chip}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${e.punto}`} />
       {e.etiqueta}
     </span>
   )
@@ -68,45 +74,110 @@ function ChipEstado({ estado }) {
 function Riesgo({ nivel }) {
   const r = RIESGOS[nivel] || RIESGOS.medio
   return (
-    <span className={`inline-flex items-center gap-2 text-xs font-semibold ${r.clase}`}>
+    <span className={`inline-flex items-center gap-2 whitespace-nowrap text-xs font-medium ${r.clase}`}>
       <span className="flex items-end gap-0.5" aria-hidden="true">
         {[1, 2, 3].map((b) => (
           <span key={b} className={`w-1 rounded-sm ${b <= r.barras ? 'bg-current' : 'bg-slate-200'}`} style={{ height: 4 + b * 3 }} />
         ))}
       </span>
-      {r.etiqueta}
+      Riesgo {r.etiqueta.toLowerCase()}
     </span>
   )
 }
 
-/* ---------------- Pantalla 1 ---------------- */
-function Captura({ texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, cargando, error, historial, onAbrir }) {
+// Las dos posturas avanzan desde los extremos hacia el centro; si se tocan, hay acuerdo.
+function BarraPuntoMedio({ cercania, compacta = false }) {
+  const mitad = cercania / 2
+  const acuerdo = cercania >= 100
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className={compacta ? 'w-full max-w-[180px]' : 'w-full'}>
+      <div className="relative h-3">
+        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-slate-200" />
+        <div className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-marino-700 transition-all duration-700" style={{ width: `${mitad}%` }} />
+        <div className="absolute right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-marino-400 transition-all duration-700" style={{ width: `${mitad}%` }} />
+        <div
+          className={`absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition ${
+            acuerdo ? 'border-marino-700 bg-marino-700' : 'border-slate-300 bg-white'
+          }`}
+        />
+      </div>
+      {!compacta && (
+        <div className="mt-1.5 flex justify-between text-[11px] text-slate-400">
+          <span>Tú</span>
+          <span>{acuerdo ? 'Acuerdo' : `${100 - cercania}% de distancia`}</span>
+          <span>Contraparte</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- Portada + Pantalla 1 ---------------- */
+
+function Portada({ onProbar, onPegar }) {
+  return (
+    <section className="aparecer border-b border-slate-100 bg-gradient-to-b from-marino-50/60 to-white">
+      <div className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-14 md:grid-cols-[1.2fr_1fr] md:py-20">
+        <div>
+          <h1 className="font-serif text-4xl font-medium leading-[1.08] text-marino-900 md:text-5xl">En qué quedó cada cláusula, sin releer el hilo.</h1>
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
+            Pega los correos o comentarios de una negociación. Punto Medio ordena las posturas por tema, mide el riesgo contra tus líneas rojas y te deja listo el
+            siguiente correo.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <button className="btn-primario px-6 py-3" onClick={onProbar}>
+              Probar con un caso de ejemplo
+            </button>
+            <button className="btn-secundario px-6 py-3" onClick={onPegar}>
+              Pegar mi negociación
+            </button>
+          </div>
+        </div>
+
+        <div className="tarjeta p-6 shadow-[0_20px_50px_-20px_rgba(15,31,51,0.25)]" aria-hidden="true">
+          <p className="etiqueta">Vista previa</p>
+          <div className="mt-4 space-y-5">
+            {[
+              ['Plazo de pago', 100, 'aceptado'],
+              ['Jurisdicción', 60, 'contrapropuesta'],
+              ['Tope de responsabilidad', 15, 'rechazado'],
+            ].map(([t, c, e]) => (
+              <div key={t}>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-marino-900">{t}</span>
+                  <ChipEstado estado={e} />
+                </div>
+                <BarraPuntoMedio cercania={c} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Captura({ refCaptura, texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir }) {
+  return (
+    <div ref={refCaptura} className="grid scroll-mt-24 gap-6 lg:grid-cols-[1fr_320px]">
       <section className="tarjeta p-6">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-serif text-xl font-semibold text-marino-900">Pega la negociación</h2>
-            <p className="mt-1 text-sm text-slate-500">Correos, comentarios del documento o notas de llamada. Mientras más completo el hilo, mejor el mapa.</p>
+            <h2 className="font-serif text-2xl font-medium text-marino-900">Pega la negociación</h2>
+            <p className="mt-1 text-sm text-slate-500">Correos, comentarios del documento o notas de llamada.</p>
           </div>
-          <button
-            className="btn-secundario"
-            onClick={() => {
-              setTexto(TEXTO_EJEMPLO)
-              setLineasRojas(LINEAS_ROJAS_EJEMPLO)
-            }}
-          >
+          <button className="btn-secundario" onClick={onEjemplo}>
             Usar ejemplo
           </button>
         </div>
         <textarea
-          className="campo h-[380px] resize-y font-mono text-[13px]"
+          className="campo h-[360px] resize-y font-mono text-[13px]"
           placeholder="De: ...&#10;Asunto: RE: Contrato marco – comentarios&#10;&#10;1. Responsabilidad: no aceptamos..."
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
         />
         <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
-          <span>{texto.length.toLocaleString('es-MX')} caracteres</span>
+          <span className="tabular-nums">{texto.length.toLocaleString('es-MX')} caracteres</span>
           {texto && (
             <button className="hover:text-marino-700" onClick={() => setTexto('')}>
               Limpiar
@@ -115,30 +186,30 @@ function Captura({ texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, car
         </div>
       </section>
 
-      <aside className="flex flex-col gap-6">
+      <aside className="flex flex-col gap-5">
         <section className="tarjeta p-6">
-          <h3 className="font-semibold text-marino-900">Mis líneas rojas</h3>
+          <h3 className="font-medium text-marino-900">Mis líneas rojas</h3>
           <p className="mt-1 text-sm text-slate-500">Opcional. Lo mínimo que tu cliente acepta; el riesgo se mide contra esto.</p>
           <textarea
-            className="campo mt-3 h-52 resize-y"
+            className="campo mt-3 h-44 resize-y"
             placeholder="- Pago máximo a 45 días&#10;- Nada de responsabilidad ilimitada"
             value={lineasRojas}
             onChange={(e) => setLineasRojas(e.target.value)}
           />
         </section>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-medium">Cuida la confidencialidad</p>
-          <p className="mt-1 text-amber-800">No pegues nombres, RFC ni datos que identifiquen a tu cliente. Sustitúyelos por referencias genéricas.</p>
-        </div>
+        <p className="px-1 text-xs leading-relaxed text-slate-500">
+          <span className="font-medium text-slate-700">Confidencialidad.</span> No pegues nombres, RFC ni datos que identifiquen a tu cliente; sustitúyelos por referencias
+          genéricas.
+        </p>
 
-        {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
+        {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
         <button className="btn-primario w-full py-3.5 text-base" onClick={onAnalizar} disabled={cargando || texto.trim().length < 20}>
           {cargando ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              Analizando…
+              Analizando la negociación…
             </>
           ) : (
             'Analizar negociación'
@@ -147,13 +218,15 @@ function Captura({ texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, car
 
         {historial.length > 0 && (
           <section className="tarjeta p-6">
-            <h3 className="font-semibold text-marino-900">Historial</h3>
+            <h3 className="font-medium text-marino-900">Historial</h3>
             <ul className="mt-3 divide-y divide-slate-100">
               {historial.map((h) => (
                 <li key={h.id}>
                   <button className="w-full py-2.5 text-left text-sm hover:text-marino-700" onClick={() => onAbrir(h.analisis)}>
                     <span className="block font-medium text-slate-700">{h.titulo}</span>
-                    <span className="text-xs text-slate-400">{new Date(h.creado_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="text-xs text-slate-400">
+                      {new Date(h.creado_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -166,6 +239,7 @@ function Captura({ texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, car
 }
 
 /* ---------------- Pantalla 2 ---------------- */
+
 function Guardar({ onGuardar }) {
   const [titulo, setTitulo] = useState('')
   const [estado, setEstado] = useState('')
@@ -182,7 +256,7 @@ function Guardar({ onGuardar }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input
-        className="w-56 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-marino-600"
+        className="w-52 rounded-full border border-slate-200 px-4 py-2 text-sm outline-none focus:border-marino-700"
         placeholder="Nombre de la negociación"
         value={titulo}
         onChange={(e) => {
@@ -191,97 +265,177 @@ function Guardar({ onGuardar }) {
         }}
       />
       <button className="btn-secundario" onClick={guardar} disabled={estado === 'guardando' || estado === 'ok'}>
-        {estado === 'ok' ? '✓ Guardado' : estado === 'guardando' ? 'Guardando…' : 'Guardar en historial'}
+        {estado === 'ok' ? '✓ Guardado' : estado === 'guardando' ? 'Guardando…' : 'Guardar'}
       </button>
-      {estado === 'error' && <span className="text-xs text-red-700">No se pudo guardar</span>}
+      {estado === 'error' && <span className="text-xs text-red-600">No se pudo guardar</span>}
     </div>
   )
 }
 
-function Mapa({ analisis, filtro, setFiltro, onCorreo, onEditar, onGuardar }) {
+function Tabla({ puntos }) {
+  return (
+    <div className="tarjeta overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[980px] text-left text-sm">
+          <thead className="border-b border-slate-200 text-xs text-slate-500">
+            <tr>
+              <th className="px-5 py-3.5 font-medium">Tema</th>
+              <th className="px-5 py-3.5 font-medium">Mi posición</th>
+              <th className="px-5 py-3.5 font-medium">Su posición</th>
+              <th className="px-5 py-3.5 font-medium">Estado</th>
+              <th className="px-5 py-3.5 font-medium">Riesgo</th>
+              <th className="px-5 py-3.5 font-medium">Siguiente acción</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 align-top">
+            {puntos.map((p, i) => (
+              <tr key={i} className="aparecer transition hover:bg-slate-50/60" style={{ animationDelay: `${i * 40}ms` }}>
+                <td className="px-5 py-4">
+                  <p className="font-medium text-marino-900">{p.tema}</p>
+                  <div className="mt-3">
+                    <BarraPuntoMedio cercania={cercaniaDe(p)} compacta />
+                  </div>
+                </td>
+                <td className="px-5 py-4 text-slate-600">{p.mi_posicion}</td>
+                <td className="px-5 py-4 text-slate-600">
+                  {p.su_posicion}
+                  {p.evidencia && <p className="mt-2 border-l-2 border-slate-200 pl-2 text-xs italic text-slate-400">{p.evidencia}</p>}
+                </td>
+                <td className="px-5 py-4">
+                  <ChipEstado estado={p.estado} />
+                </td>
+                <td className="px-5 py-4">
+                  <Riesgo nivel={p.riesgo} />
+                </td>
+                <td className="px-5 py-4 text-slate-700">{p.siguiente_accion}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function Tarjetas({ puntos }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {puntos.map((p, i) => (
+        <article key={i} className="tarjeta aparecer flex flex-col p-6" style={{ animationDelay: `${i * 50}ms` }}>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-serif text-xl font-medium leading-snug text-marino-900">{p.tema}</h3>
+            <ChipEstado estado={p.estado} />
+          </div>
+          <div className="mt-5">
+            <BarraPuntoMedio cercania={cercaniaDe(p)} />
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="etiqueta">Mi posición</p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-700">{p.mi_posicion}</p>
+            </div>
+            <div>
+              <p className="etiqueta">Su posición</p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-700">{p.su_posicion}</p>
+              {p.evidencia && <p className="mt-2 text-xs italic text-slate-400">{p.evidencia}</p>}
+            </div>
+          </div>
+          <div className="mt-auto pt-5">
+            <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-4">
+              <Riesgo nivel={p.riesgo} />
+              <p className="text-sm leading-relaxed text-slate-700">
+                <span className="font-medium text-marino-900">Siguiente acción: </span>
+                {p.siguiente_accion}
+              </p>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  )
+}
+
+function Mapa({ analisis, filtro, setFiltro, vista, setVista, onCorreo, onEditar, onGuardar }) {
   const conteo = useMemo(() => {
     const c = { aceptado: 0, contrapropuesta: 0, rechazado: 0, pendiente: 0 }
     analisis.puntos.forEach((p) => (c[p.estado] = (c[p.estado] || 0) + 1))
     return c
   }, [analisis])
 
+  const total = analisis.puntos.length || 1
+  const avance = Math.round((conteo.aceptado / total) * 100)
   const puntos = filtro ? analisis.puntos.filter((p) => p.estado === filtro) : analisis.puntos
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {Object.entries(ESTADOS).map(([clave, e]) => {
-          const activo = filtro === clave
-          return (
-            <button
-              key={clave}
-              onClick={() => setFiltro(activo ? null : clave)}
-              className={`rounded-2xl border p-4 text-left transition hover:shadow-md ${e.tarjeta} ${activo ? 'ring-2 ring-marino-700' : ''}`}
-            >
-              <div className="flex items-center gap-2 text-sm text-slate-600">
-                <span className={`h-2.5 w-2.5 rounded-full ${e.punto}`} />
-                {e.plural.charAt(0).toUpperCase() + e.plural.slice(1)}
-              </div>
-              <div className="mt-1 font-serif text-3xl font-semibold text-marino-900">{conteo[clave]}</div>
-            </button>
-          )
-        })}
-      </div>
-
-      {analisis.resumen && (
-        <section className="tarjeta border-l-4 border-l-marino-700 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-marino-600">Lectura general</p>
-          <p className="mt-2 text-sm leading-relaxed text-slate-700">{analisis.resumen}</p>
-        </section>
-      )}
-
-      <section className="tarjeta overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 className="font-semibold text-marino-900">
-            Temas en negociación {filtro && <span className="font-normal text-slate-500">· solo {ESTADOS[filtro].plural}</span>}
-          </h2>
-          {filtro && (
-            <button className="text-sm text-marino-700 hover:underline" onClick={() => setFiltro(null)}>
-              Ver todos
-            </button>
-          )}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-marino-50 text-xs uppercase tracking-wide text-marino-700">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Tema</th>
-                <th className="px-5 py-3 font-semibold">Mi posición</th>
-                <th className="px-5 py-3 font-semibold">Su posición</th>
-                <th className="px-5 py-3 font-semibold">Estado</th>
-                <th className="px-5 py-3 font-semibold">Riesgo</th>
-                <th className="px-5 py-3 font-semibold">Siguiente acción</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 align-top">
-              {puntos.map((p, i) => (
-                <tr key={i} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-4 font-medium text-marino-900">{p.tema}</td>
-                  <td className="px-5 py-4 text-slate-600">{p.mi_posicion}</td>
-                  <td className="px-5 py-4 text-slate-600">
-                    {p.su_posicion}
-                    {p.evidencia && <p className="mt-2 border-l-2 border-slate-200 pl-2 text-xs italic text-slate-400">{p.evidencia}</p>}
-                  </td>
-                  <td className="px-5 py-4">
-                    <ChipEstado estado={p.estado} />
-                  </td>
-                  <td className="px-5 py-4">
-                    <Riesgo nivel={p.riesgo} />
-                  </td>
-                  <td className="px-5 py-4 text-slate-700">{p.siguiente_accion}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="tarjeta aparecer p-6">
+        <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
+          <div>
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="font-serif text-2xl font-medium text-marino-900">Estado de la negociación</h2>
+              <span className="text-sm tabular-nums text-slate-500">
+                <span className="font-serif text-3xl font-medium text-marino-900">{avance}%</span> cerrado
+              </span>
+            </div>
+            <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-slate-100">
+              {Object.keys(ESTADOS).map((k) =>
+                conteo[k] ? <div key={k} className={`${ESTADOS[k].punto} transition-all duration-700`} style={{ width: `${(conteo[k] / total) * 100}%` }} /> : null,
+              )}
+            </div>
+            {analisis.resumen && <p className="mt-5 max-w-3xl text-sm leading-relaxed text-slate-600">{analisis.resumen}</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+            {Object.entries(ESTADOS).map(([clave, e]) => {
+              const activo = filtro === clave
+              return (
+                <button
+                  key={clave}
+                  onClick={() => setFiltro(activo ? null : clave)}
+                  className={`min-w-[132px] rounded-xl border px-4 py-3 text-left transition ${
+                    activo ? 'border-marino-700 bg-marino-50' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <span className={`h-1.5 w-1.5 rounded-full ${e.punto}`} />
+                    {e.plural}
+                  </span>
+                  <span className="mt-0.5 block font-serif text-2xl font-medium tabular-nums text-marino-900">{conteo[clave]}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </section>
 
-      <div className="flex flex-wrap justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          {puntos.length} {puntos.length === 1 ? 'tema' : 'temas'}
+          {filtro && (
+            <>
+              {' '}
+              · {ESTADOS[filtro].plural.toLowerCase()}{' '}
+              <button className="ml-1 text-marino-700 hover:underline" onClick={() => setFiltro(null)}>
+                ver todos
+              </button>
+            </>
+          )}
+        </p>
+        <div className="flex rounded-full border border-slate-200 p-1 text-sm">
+          {['tabla', 'tarjetas'].map((v) => (
+            <button
+              key={v}
+              onClick={() => setVista(v)}
+              className={`rounded-full px-4 py-1.5 capitalize transition ${vista === v ? 'bg-marino-700 text-white' : 'text-slate-500 hover:text-marino-700'}`}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {vista === 'tabla' ? <Tabla puntos={puntos} /> : <Tarjetas puntos={puntos} />}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button className="btn-secundario" onClick={onEditar}>
           ← Editar texto
         </button>
@@ -297,6 +451,7 @@ function Mapa({ analisis, filtro, setFiltro, onCorreo, onEditar, onGuardar }) {
 }
 
 /* ---------------- Pantalla 3 ---------------- */
+
 function Correo({ correo, setCorreo, pendientes, onVolver }) {
   const [copiado, setCopiado] = useState(false)
 
@@ -316,30 +471,37 @@ function Correo({ correo, setCorreo, pendientes, onVolver }) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <section className="tarjeta p-6">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="aparecer grid gap-6 lg:grid-cols-[1fr_320px]">
+      <section className="tarjeta p-6 md:p-8">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-serif text-xl font-semibold text-marino-900">Borrador para la contraparte</h2>
+            <h2 className="font-serif text-2xl font-medium text-marino-900">Borrador para la contraparte</h2>
             <p className="mt-1 text-sm text-slate-500">Edítalo directamente antes de copiarlo.</p>
           </div>
           <button className={copiado ? 'btn bg-emerald-600 text-white' : 'btn-primario'} onClick={copiar}>
-            {copiado ? '✓ Copiado' : 'Copiar'}
+            {copiado ? '✓ Copiado' : 'Copiar correo'}
           </button>
         </div>
-        <textarea className="campo h-[460px] resize-y text-[15px] leading-7" value={correo} onChange={(e) => setCorreo(e.target.value)} />
+        <textarea
+          className="w-full resize-y rounded-xl border border-slate-200 bg-white p-6 font-serif text-[17px] leading-8 text-slate-800 outline-none focus:border-marino-700 focus:ring-4 focus:ring-marino-100"
+          style={{ minHeight: 480 }}
+          value={correo}
+          onChange={(e) => setCorreo(e.target.value)}
+        />
       </section>
 
-      <aside className="flex flex-col gap-6">
+      <aside className="flex flex-col gap-5">
         <section className="tarjeta p-6">
-          <h3 className="font-semibold text-marino-900">Puntos por confirmar</h3>
-          <p className="mt-1 text-sm text-slate-500">Decisiones que necesitas antes de enviar o en la siguiente ronda.</p>
+          <h3 className="font-medium text-marino-900">Puntos por confirmar</h3>
+          <p className="mt-1 text-sm text-slate-500">Antes de enviar o en la siguiente ronda.</p>
           {pendientes.length ? (
             <ul className="mt-4 space-y-3">
               {pendientes.map((d, i) => (
-                <li key={i} className="flex gap-3 text-sm text-slate-700">
-                  <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-marino-700" />
-                  <span>{d}</span>
+                <li key={i}>
+                  <label className="flex cursor-pointer gap-3 text-sm text-slate-700">
+                    <input type="checkbox" className="peer mt-0.5 h-4 w-4 shrink-0 accent-marino-700" />
+                    <span className="peer-checked:text-slate-400 peer-checked:line-through">{d}</span>
+                  </label>
                 </li>
               ))}
             </ul>
@@ -356,6 +518,7 @@ function Correo({ correo, setCorreo, pendientes, onVolver }) {
 }
 
 /* ---------------- App ---------------- */
+
 export default function App() {
   const [pantalla, setPantalla] = useState(1)
   const [texto, setTexto] = useState('')
@@ -363,20 +526,21 @@ export default function App() {
   const [analisis, setAnalisis] = useState(null)
   const [correo, setCorreo] = useState('')
   const [filtro, setFiltro] = useState(null)
+  const [vista, setVista] = useState('tabla')
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [modoDemo, setModoDemo] = useState(false)
   const [historial, setHistorial] = useState([])
+  const refCaptura = useRef(null)
 
   const recargarHistorial = () => listarNegociaciones().then(setHistorial).catch(() => setHistorial([]))
   useEffect(() => {
     recargarHistorial()
   }, [])
 
-  const guardar = async (titulo) => {
-    await guardarNegociacion(titulo, { ...analisis, borrador_correo: correo })
-    recargarHistorial()
-  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [pantalla])
 
   const cargar = (datos, demo) => {
     setAnalisis(datos)
@@ -386,14 +550,19 @@ export default function App() {
     setPantalla(2)
   }
 
-  const analizar = async () => {
+  const guardar = async (titulo) => {
+    await guardarNegociacion(titulo, { ...analisis, borrador_correo: correo })
+    recargarHistorial()
+  }
+
+  const analizar = async (textoAUsar = texto, lineasAUsar = lineasRojas) => {
     setError('')
     setCargando(true)
     try {
       const r = await fetch('/api/analizar', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ texto, lineasRojas }),
+        body: JSON.stringify({ texto: textoAUsar, lineasRojas: lineasAUsar }),
       })
       const tipo = r.headers.get('content-type') || ''
       if (!tipo.includes('application/json')) throw new Error('sin_api')
@@ -413,26 +582,36 @@ export default function App() {
     }
   }
 
+  const usarEjemplo = () => {
+    setTexto(TEXTO_EJEMPLO)
+    setLineasRojas(LINEAS_ROJAS_EJEMPLO)
+  }
+
+  const probarEjemplo = () => {
+    usarEjemplo()
+    refCaptura.current?.scrollIntoView({ behavior: 'smooth' })
+    analizar(TEXTO_EJEMPLO, LINEAS_ROJAS_EJEMPLO)
+  }
+
   const textoEsEjemplo = texto.trim() === TEXTO_EJEMPLO.trim()
 
   return (
     <div className="min-h-screen bg-white">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/85 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+          <button className="flex items-center gap-2.5" onClick={() => setPantalla(1)}>
             <Logo />
-            <div>
-              <h1 className="font-serif text-lg font-semibold leading-tight text-marino-900">Punto Medio</h1>
-              <p className="text-xs text-slate-500">En qué quedó cada cláusula, en una sola vista</p>
-            </div>
-          </div>
+            <span className="font-serif text-xl font-medium text-marino-900">Punto Medio</span>
+          </button>
           <Pasos actual={pantalla} puedeAvanzar={!!analisis} irA={setPantalla} />
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 py-8">
+      {pantalla === 1 && <Portada onProbar={probarEjemplo} onPegar={() => refCaptura.current?.scrollIntoView({ behavior: 'smooth' })} />}
+
+      <main className="mx-auto max-w-6xl px-6 py-10">
         {modoDemo && pantalla > 1 && (
-          <div className="mb-6 rounded-xl border border-marino-200 bg-marino-50 px-4 py-3 text-sm text-marino-800">
+          <div className="mb-6 rounded-xl bg-marino-50 px-4 py-3 text-sm text-marino-800">
             <span className="font-medium">Modo demostración.</span>{' '}
             {textoEsEjemplo
               ? 'Se muestra el análisis precargado del caso de ejemplo.'
@@ -441,14 +620,42 @@ export default function App() {
         )}
 
         {pantalla === 1 && (
-          <Captura texto={texto} setTexto={setTexto} lineasRojas={lineasRojas} setLineasRojas={setLineasRojas} onAnalizar={analizar} cargando={cargando} error={error} historial={historial} onAbrir={(a) => cargar(a, false)} />
+          <Captura
+            refCaptura={refCaptura}
+            texto={texto}
+            setTexto={setTexto}
+            lineasRojas={lineasRojas}
+            setLineasRojas={setLineasRojas}
+            onAnalizar={() => analizar()}
+            onEjemplo={usarEjemplo}
+            cargando={cargando}
+            error={error}
+            historial={historial}
+            onAbrir={(a) => cargar(a, false)}
+          />
         )}
-        {pantalla === 2 && analisis && <Mapa analisis={analisis} filtro={filtro} setFiltro={setFiltro} onCorreo={() => setPantalla(3)} onEditar={() => setPantalla(1)} onGuardar={guardar} />}
+        {pantalla === 2 && analisis && (
+          <Mapa
+            analisis={analisis}
+            filtro={filtro}
+            setFiltro={setFiltro}
+            vista={vista}
+            setVista={setVista}
+            onCorreo={() => setPantalla(3)}
+            onEditar={() => setPantalla(1)}
+            onGuardar={guardar}
+          />
+        )}
         {pantalla === 3 && analisis && <Correo correo={correo} setCorreo={setCorreo} pendientes={analisis.decisiones_pendientes || []} onVolver={() => setPantalla(2)} />}
       </main>
 
-      <footer className="mx-auto max-w-7xl px-6 pb-10 text-xs text-slate-400">
-        Herramienta de apoyo para el abogado. El análisis no sustituye la revisión profesional del contrato.
+      <footer className="border-t border-slate-100">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-xs text-slate-400">
+          <span className="flex items-center gap-2">
+            <Logo size={18} /> Punto Medio
+          </span>
+          <span>Herramienta de apoyo para el abogado. El análisis no sustituye la revisión profesional del contrato.</span>
+        </div>
       </footer>
     </div>
   )

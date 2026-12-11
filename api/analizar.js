@@ -12,7 +12,8 @@ Devuelve SOLO JSON válido con esta forma:
     "estado": "aceptado|contrapropuesta|rechazado|pendiente",
     "riesgo": "bajo|medio|alto",
     "siguiente_accion": "string",
-    "evidencia": "cita breve del texto"
+    "evidencia": "cita breve del texto",
+    "cercania": 0
   }],
   "decisiones_pendientes": ["string"],
   "borrador_correo": "string"
@@ -25,6 +26,7 @@ Reglas adicionales:
 - El "estado" refleja la última postura de la contraparte sobre cada tema.
 - Si se proporcionan líneas rojas, evalúa el riesgo contra ellas: cualquier tema donde la postura de la contraparte cruce o presione una línea roja es riesgo alto.
 - El borrador de correo va dirigido a la contraparte, en tono profesional y natural, sin fórmulas rebuscadas ni la palabra "estimado". Propone la posición recomendada por tema y menciona lo que falta confirmar.
+- "cercania" es un número de 0 a 100 que indica qué tan cerca están las dos posturas en ese tema: 100 si ya hay acuerdo, alrededor de 60 si la diferencia es menor o de detalle, alrededor de 40 si sigue abierto sin respuesta, y menos de 20 si las posturas están muy lejos o hubo rechazo.
 - No uses markdown ni bloques de código. Solo el objeto JSON.`
 
 const ESTADOS = ['aceptado', 'contrapropuesta', 'rechazado', 'pendiente']
@@ -48,6 +50,7 @@ function validar(datos) {
     riesgo: RIESGOS.includes(String(p.riesgo).toLowerCase()) ? String(p.riesgo).toLowerCase() : 'medio',
     siguiente_accion: String(p.siguiente_accion || '—'),
     evidencia: String(p.evidencia || ''),
+    cercania: Number.isFinite(Number(p.cercania)) ? Math.max(0, Math.min(100, Math.round(Number(p.cercania)))) : null,
   }))
   datos.resumen = String(datos.resumen || '')
   datos.decisiones_pendientes = Array.isArray(datos.decisiones_pendientes) ? datos.decisiones_pendientes.map(String) : []
