@@ -122,7 +122,7 @@ async function llamarClaude(apiKey, system, mensaje, maxTokens, herramienta) {
   }
   if (herramienta) {
     cuerpo.tools = [herramienta]
-    cuerpo.tool_choice = { type: 'tool', name: herramienta.name }
+    cuerpo.tool_choice = { type: 'auto' }
   }
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -203,8 +203,13 @@ MIS LÍNEAS ROJAS: ${rojas}`
   const previos = Array.isArray(temasPrevios) && temasPrevios.length ? `\n\nTEMAS DEL ANÁLISIS ANTERIOR:\n${temasPrevios.map((t) => '- ' + String(t)).join('\n')}` : ''
   const mensaje = `TEXTO DE LA NEGOCIACIÓN:\n${texto}\n\nMIS LÍNEAS ROJAS:\n${rojas}${previos}`
 
+  const obtener = (data) => {
+    const herramienta = (data.content || []).find((b) => b.type === 'tool_use')
+    return validar(herramienta ? herramienta.input : extraerJSON(textoDe(data)))
+  }
+
   try {
-    const data = await llamarClaude(apiKey, SYSTEM_PROMPT, mensaje, 20000, HERRAMIENTA)
+    let data = await llamarClaude(apiKey, SYSTEM_PROMPT, mensaje, 20000, HERRAMIENTA)
     if (data.stop_reason === 'max_tokens') {
       console.error('Respuesta cortada por longitud', data.usage)
       res.status(422).json({
@@ -212,9 +217,16 @@ MIS LÍNEAS ROJAS: ${rojas}`
       })
       return
     }
-    const herramienta = (data.content || []).find((b) => b.type === 'tool_use')
-    const datos = herramienta ? herramienta.input : extraerJSON(textoDe(data))
-    res.status(200).json(validar(datos))
+    let analisis
+    try {
+      analisis = obtener(data)
+    } catch (err) {
+      // Un segundo intento si la respuesta no vino en el formato esperado.
+      console.error('Reintento por formato', err)
+      data = await llamarClaude(apiKey, SYSTEM_PROMPT, mensaje + '\n\nEntrega el resultado únicamente llamando a la herramienta entregar_analisis.', 20000, HERRAMIENTA)
+      analisis = obtener(data)
+    }
+    res.status(200).json(analisis)
   } catch (e) {
     console.error(e)
     res
