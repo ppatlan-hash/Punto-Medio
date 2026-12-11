@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, guardarNegociacion, listarNegociaciones } from './supabase.js'
+import { extraerTexto, EXTENSIONES } from './archivos.js'
 import { TEXTO_EJEMPLO, LINEAS_ROJAS_EJEMPLO, ANALISIS_EJEMPLO } from './ejemplo.js'
 
 const ESTADOS = {
@@ -121,7 +122,7 @@ function Portada({ onProbar, onPegar }) {
         <div>
           <h1 className="font-serif text-4xl font-medium leading-[1.08] text-marino-900 md:text-5xl">En qué quedó cada cláusula, sin releer el hilo.</h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-            Pega los correos o comentarios de una negociación. Punto Medio ordena las posturas por tema, mide el riesgo contra tus líneas rojas y te deja listo el
+            Sube o pega los correos y comentarios de una negociación. Punto Medio ordena las posturas por tema, mide el riesgo contra tus líneas rojas y te deja listo el
             siguiente correo.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -129,7 +130,7 @@ function Portada({ onProbar, onPegar }) {
               Probar con un caso de ejemplo
             </button>
             <button className="btn-secundario px-6 py-3" onClick={onPegar}>
-              Pegar mi negociación
+              Subir o pegar mi negociación
             </button>
           </div>
         </div>
@@ -157,19 +158,110 @@ function Portada({ onProbar, onPegar }) {
   )
 }
 
+function SubirArchivos({ setTexto }) {
+  const [arrastrando, setArrastrando] = useState(false)
+  const [archivos, setArchivos] = useState([])
+  const input = useRef(null)
+
+  const procesar = async (lista) => {
+    for (const archivo of Array.from(lista)) {
+      const id = archivo.name + archivo.size + Date.now()
+      setArchivos((a) => [...a, { id, nombre: archivo.name, estado: 'leyendo' }])
+      try {
+        const contenido = (await extraerTexto(archivo)).trim()
+        setTexto((t) => (t.trim() ? t.trimEnd() + '\n\n' : '') + `--- Archivo: ${archivo.name} ---\n${contenido}`)
+        setArchivos((a) => a.map((x) => (x.id === id ? { ...x, estado: 'ok' } : x)))
+      } catch (e) {
+        setArchivos((a) => a.map((x) => (x.id === id ? { ...x, estado: 'error', mensaje: e.message } : x)))
+      }
+    }
+  }
+
+  return (
+    <div className="mb-4">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault()
+          setArrastrando(true)
+        }}
+        onDragLeave={() => setArrastrando(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setArrastrando(false)
+          procesar(e.dataTransfer.files)
+        }}
+        onClick={() => input.current?.click()}
+        className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-5 py-4 transition ${
+          arrastrando ? 'border-marino-700 bg-marino-50' : 'border-slate-300 hover:border-marino-700 hover:bg-slate-50'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1e3a5f" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+          </svg>
+          <div>
+            <p className="text-sm font-medium text-marino-900">Arrastra archivos o haz clic para elegirlos</p>
+            <p className="text-xs text-slate-500">Word con comentarios y control de cambios, PDF, correos de Gmail (.eml) u Outlook (.msg)</p>
+          </div>
+        </div>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={EXTENSIONES}
+          className="hidden"
+          onChange={(e) => {
+            procesar(e.target.files)
+            e.target.value = ''
+          }}
+        />
+      </div>
+      <details className="mt-2 text-xs text-slate-500">
+        <summary className="cursor-pointer select-none hover:text-marino-700">¿Cómo subo un hilo de correos?</summary>
+        <div className="mt-2 space-y-1.5 rounded-lg bg-slate-50 p-3 leading-relaxed">
+          <p>
+            <span className="font-medium text-slate-700">Gmail:</span> abre la conversación, menú ⋮ de arriba a la derecha, "Imprimir todo" y guarda como PDF. Así sube el
+            hilo completo en un solo archivo.
+          </p>
+          <p>
+            <span className="font-medium text-slate-700">Outlook:</span> arrastra el correo a tu escritorio para crear un archivo .msg y súbelo aquí.
+          </p>
+        </div>
+      </details>
+      {archivos.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {archivos.map((a) => (
+            <li
+              key={a.id}
+              title={a.mensaje || ''}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ${
+                a.estado === 'error' ? 'bg-red-50 text-red-700' : a.estado === 'ok' ? 'bg-marino-50 text-marino-700' : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              {a.estado === 'leyendo' ? '…' : a.estado === 'ok' ? '✓' : '!'} {a.nombre}
+              {a.estado === 'error' && <span className="text-red-600">· {a.mensaje}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function Captura({ refCaptura, texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir }) {
   return (
     <div ref={refCaptura} className="grid scroll-mt-24 gap-6 lg:grid-cols-[1fr_320px]">
       <section className="tarjeta p-6">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-marino-900">Pega la negociación</h2>
-            <p className="mt-1 text-sm text-slate-500">Correos, comentarios del documento o notas de llamada.</p>
+            <h2 className="font-serif text-2xl font-medium text-marino-900">Tu negociación</h2>
+            <p className="mt-1 text-sm text-slate-500">Sube archivos o pega correos, comentarios del documento o notas de llamada.</p>
           </div>
           <button className="btn-secundario" onClick={onEjemplo}>
             Usar ejemplo
           </button>
         </div>
+        <SubirArchivos setTexto={setTexto} />
         <textarea
           className="campo h-[360px] resize-y font-mono text-[13px]"
           placeholder="De: ...&#10;Asunto: RE: Contrato marco – comentarios&#10;&#10;1. Responsabilidad: no aceptamos..."
@@ -177,7 +269,9 @@ function Captura({ refCaptura, texto, setTexto, lineasRojas, setLineasRojas, onA
           onChange={(e) => setTexto(e.target.value)}
         />
         <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
-          <span className="tabular-nums">{texto.length.toLocaleString('es-MX')} caracteres</span>
+          <span className={`tabular-nums ${texto.length > 60000 ? 'text-red-600' : ''}`}>
+            {texto.length.toLocaleString('es-MX')} caracteres{texto.length > 60000 && ' · demasiado largo, deja solo la parte de la negociación (máx. 60,000)'}
+          </span>
           {texto && (
             <button className="hover:text-marino-700" onClick={() => setTexto('')}>
               Limpiar
