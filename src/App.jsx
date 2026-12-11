@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, guardarNegociacion, listarNegociaciones } from './supabase.js'
 import { extraerTexto, EXTENSIONES } from './archivos.js'
 import { sugerirTerminos, crearAnonimizador } from './anonimizar.js'
+import { descargarClausulas, descargarReporte } from './exportar.js'
 import { POSTURAS_EJEMPLO, LINEAS_ROJAS_EJEMPLO, ANALISIS_EJEMPLO } from './ejemplo.js'
 
 const ESTADOS = {
@@ -884,8 +885,11 @@ function Mapa({ analisis, anterior, fuente, onAgregar, filtro, setFiltro, vista,
           <button className="btn-secundario" onClick={onAgregar}>
             + Agregar nueva postura
           </button>
-          <button className="btn-secundario" onClick={() => window.print()}>
-            Exportar PDF
+          <button className="btn-secundario" onClick={() => descargarReporte(analisis, (c) => verificarCita(c, fuente))}>
+            Descargar Word
+          </button>
+          <button className="btn-secundario" onClick={() => window.print()} title="Abre el diálogo de impresión; elige Guardar como PDF">
+            Guardar PDF
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -1120,7 +1124,14 @@ function Clausulas({ puntos, clausulas, setClausula, lineasRojas, anon, onVolver
             integrarlas al documento.
           </p>
         </div>
-        {conTexto.length > 0 && <BotonCopiar texto={todas} etiqueta="Copiar todo" primario />}
+        {conTexto.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-secundario" onClick={() => descargarClausulas(puntos, clausulas)}>
+              Descargar Word
+            </button>
+            <BotonCopiar texto={todas} etiqueta="Copiar todo" primario />
+          </div>
+        )}
       </section>
 
       {enCurso > 0 && (
