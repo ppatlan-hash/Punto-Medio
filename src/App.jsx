@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, guardarNegociacion, listarNegociaciones } from './supabase.js'
 import { extraerTexto, EXTENSIONES } from './archivos.js'
+import { sugerirTerminos, crearAnonimizador } from './anonimizar.js'
 import { POSTURAS_EJEMPLO, LINEAS_ROJAS_EJEMPLO, ANALISIS_EJEMPLO } from './ejemplo.js'
 
 const ESTADOS = {
@@ -339,7 +340,96 @@ function Postura({ postura, numero, ultima, onCambio, onBorrar, puedeBorrar }) {
   )
 }
 
-function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir, reanalisis }) {
+function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, textoCompleto }) {
+  const [nuevo, setNuevo] = useState('')
+  const [verEnvio, setVerEnvio] = useState(false)
+  const vista = useMemo(() => {
+    if (!verEnvio) return null
+    const a = crearAnonimizador(terminos)
+    return { texto: a.anonimizar(textoCompleto), sustituciones: a.sustituciones() }
+  }, [verEnvio, terminos, textoCompleto])
+
+  return (
+    <section className="tarjeta p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-medium text-marino-900">Anonimizar antes de enviar</h3>
+          <p className="mt-1 text-sm text-slate-500">
+            Nombres, empresas, correos, teléfonos, RFC y cuentas se cambian por marcadores. La IA no los ve y el resultado regresa con los datos reales.
+          </p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={activo}
+          aria-label="Anonimizar"
+          onClick={() => setActivo(!activo)}
+          className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition ${activo ? 'bg-marino-700' : 'bg-slate-300'}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${activo ? 'left-[22px]' : 'left-0.5'}`} />
+        </button>
+      </div>
+
+      {activo && (
+        <>
+          <p className="etiqueta mt-4">Nombres que se ocultan</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {terminos.map((t) => (
+              <li key={t} className="inline-flex items-center gap-1 rounded-full bg-marino-50 py-1 pl-3 pr-1.5 text-xs text-marino-800">
+                {t}
+                <button className="grid h-4 w-4 place-items-center rounded-full text-marino-400 hover:bg-white hover:text-red-600" onClick={() => onQuitar(t)} aria-label={`No ocultar ${t}`}>
+                  ×
+                </button>
+              </li>
+            ))}
+            {!terminos.length && <li className="text-xs text-slate-400">Se detectan solos al escribir quién envía cada postura o al subir correos.</li>}
+          </ul>
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (nuevo.trim()) onAgregar(nuevo.trim())
+              setNuevo('')
+            }}
+          >
+            <input
+              className="min-w-0 flex-1 rounded-full border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-marino-700"
+              placeholder="Agregar nombre, marca o dato"
+              value={nuevo}
+              onChange={(e) => setNuevo(e.target.value)}
+            />
+            <button className="btn-secundario px-3 py-1.5" type="submit">
+              Agregar
+            </button>
+          </form>
+          <button className="mt-3 text-xs text-marino-700 hover:underline" onClick={() => setVerEnvio(!verEnvio)}>
+            {verEnvio ? 'Ocultar vista previa' : 'Ver lo que se enviará a la IA'}
+          </button>
+          {vista && (
+            <div className="mt-2 rounded-lg bg-slate-50 p-3 text-xs">
+              <p className="text-slate-600">
+                {vista.sustituciones.length} {vista.sustituciones.length === 1 ? 'dato oculto' : 'datos ocultos'}
+              </p>
+              <ul className="mt-1.5 max-h-28 space-y-0.5 overflow-auto text-slate-500">
+                {vista.sustituciones.map((x) => (
+                  <li key={x.marcador}>
+                    <span className="font-mono text-marino-700">{x.marcador}</span> ← {x.valor}
+                  </li>
+                ))}
+              </ul>
+              <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap border-t border-slate-200 pt-2 font-mono text-[11px] leading-relaxed text-slate-600">
+                {vista.texto.slice(0, 3000) || 'Todavía no hay texto.'}
+                {vista.texto.length > 3000 && '\n…'}
+              </pre>
+            </div>
+          )}
+        </>
+      )}
+      {!activo && <p className="mt-3 text-xs text-amber-700">Desactivado: el texto se envía tal cual.</p>}
+    </section>
+  )
+}
+
+function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir, reanalisis, anon }) {
   const total = componerPosturas(posturas).length
   const refFinal = useRef(null)
 
@@ -407,10 +497,7 @@ function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRoja
           />
         </section>
 
-        <p className="px-1 text-xs leading-relaxed text-slate-500">
-          <span className="font-medium text-slate-700">Confidencialidad.</span> No pegues nombres, RFC ni datos que identifiquen a tu cliente; sustitúyelos por referencias
-          genéricas.
-        </p>
+        <PanelAnonimizar {...anon} textoCompleto={componerPosturas(posturas) + '\n\n' + lineasRojas} />
 
         {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
@@ -889,7 +976,7 @@ function TextoEditable({ valor, onChange }) {
   )
 }
 
-function Clausulas({ puntos, clausulas, setClausula, lineasRojas, onVolver }) {
+function Clausulas({ puntos, clausulas, setClausula, lineasRojas, anon, onVolver }) {
   const [redactando, setRedactando] = useState({})
   const [errores, setErrores] = useState({})
   const todos = puntos.map((p, i) => ({ p, i }))
@@ -905,17 +992,41 @@ function Clausulas({ puntos, clausulas, setClausula, lineasRojas, onVolver }) {
       const r = await fetch('/api/analizar', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ modo: 'clausula', punto: p, lineasRojas }),
+        body: JSON.stringify({
+          modo: 'clausula',
+          punto: anon ? Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'string' ? anon.anonimizar(v) : v])) : p,
+          lineasRojas: anon ? anon.anonimizar(lineasRojas) : lineasRojas,
+        }),
       })
       const datos = (r.headers.get('content-type') || '').includes('application/json') ? await r.json() : {}
       if (!r.ok || !datos.redaccion) throw new Error(datos.error === 'sin_api_key' || !datos.error ? 'No hay conexión con el servicio de redacción.' : datos.error)
-      setClausula(i, datos.redaccion)
+      setClausula(i, anon ? anon.restaurar(datos.redaccion) : datos.redaccion)
     } catch (e) {
       setErrores((x) => ({ ...x, [i]: e.message || 'No se pudo redactar.' }))
     } finally {
       setRedactando((r) => ({ ...r, [i]: false }))
     }
   }
+
+  // Al entrar, redacta las cláusulas que falten, de tres en tres.
+  const pedidas = useRef(new Set())
+  useEffect(() => {
+    const pendientes = faltantes.filter(({ i }) => !pedidas.current.has(i))
+    if (!pendientes.length) return
+    pendientes.forEach(({ i }) => pedidas.current.add(i))
+    let cancelado = false
+    ;(async () => {
+      for (let k = 0; k < pendientes.length && !cancelado; k += 3) {
+        await Promise.all(pendientes.slice(k, k + 3).map(({ p, i }) => redactar(p, i)))
+      }
+    })()
+    return () => {
+      cancelado = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const enCurso = Object.values(redactando).filter(Boolean).length
 
   return (
     <div className="aparecer flex flex-col gap-6">
@@ -931,11 +1042,17 @@ function Clausulas({ puntos, clausulas, setClausula, lineasRojas, onVolver }) {
         {conTexto.length > 0 && <BotonCopiar texto={todas} etiqueta="Copiar todo" primario />}
       </section>
 
-      {faltantes.length > 0 && (
+      {enCurso > 0 && (
+        <div className="flex items-center gap-3 rounded-xl bg-marino-50 px-4 py-3 text-sm text-marino-800">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-marino-200 border-t-marino-700" />
+          Redactando {faltantes.length === 1 ? 'la cláusula' : `${faltantes.length} cláusulas`}… aparecerán aquí conforme estén listas.
+        </div>
+      )}
+
+      {faltantes.length > 0 && enCurso === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p>
-            Falta la redacción de: <span className="font-medium">{faltantes.map(({ p }) => p.tema).join(', ')}</span>. El análisis no la generó; puedes pedirla tema por
-            tema.
+            Falta la redacción de: <span className="font-medium">{faltantes.map(({ p }) => p.tema).join(', ')}</span>.
           </p>
           <button
             className="btn-secundario border-amber-300 bg-white px-4 py-1.5"
@@ -1009,6 +1126,15 @@ export default function App() {
   const [modoDemo, setModoDemo] = useState(false)
   const [historial, setHistorial] = useState([])
   const refCaptura = useRef(null)
+  const anonRef = useRef(null)
+  const [anonActivo, setAnonActivo] = useState(true)
+  const [terminosExtra, setTerminosExtra] = useState([])
+  const [terminosQuitados, setTerminosQuitados] = useState([])
+  const sugeridos = useMemo(() => sugerirTerminos(posturas), [posturas])
+  const terminos = useMemo(() => {
+    const quitados = new Set(terminosQuitados.map((t) => t.toLowerCase()))
+    return [...new Set([...sugeridos, ...terminosExtra])].filter((t) => !quitados.has(t.toLowerCase()))
+  }, [sugeridos, terminosExtra, terminosQuitados])
 
   const recargarHistorial = () => listarNegociaciones().then(setHistorial).catch(() => setHistorial([]))
   useEffect(() => {
@@ -1042,9 +1168,11 @@ export default function App() {
     setCargando(true)
     setAnalisisAnterior(previo)
     const textoAUsar = componerPosturas(posturasAUsar)
+    const anon = anonActivo ? crearAnonimizador(terminos) : null
     // El caso de ejemplo usa su análisis precargado: responde al instante en la demo.
     if (textoAUsar === componerPosturas(POSTURAS_EJEMPLO.map((p) => nuevaPostura(p)))) {
       await new Promise((res) => setTimeout(res, 900))
+      anonRef.current = null
       cargar(ANALISIS_EJEMPLO, true)
       setCargando(false)
       return
@@ -1053,7 +1181,11 @@ export default function App() {
       const r = await fetch('/api/analizar', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ texto: textoAUsar, lineasRojas: lineasAUsar, temasPrevios: previo ? previo.puntos.map((p) => p.tema) : [] }),
+        body: JSON.stringify({
+          texto: anon ? anon.anonimizar(textoAUsar) : textoAUsar,
+          lineasRojas: anon ? anon.anonimizar(lineasAUsar) : lineasAUsar,
+          temasPrevios: previo ? previo.puntos.map((p) => (anon ? anon.anonimizar(p.tema) : p.tema)) : [],
+        }),
       })
       const tipo = r.headers.get('content-type') || ''
       if (!tipo.includes('application/json')) throw new Error('sin_api')
@@ -1063,7 +1195,8 @@ export default function App() {
         setError(datos.error || 'Algo falló al analizar. Intenta de nuevo.')
         return
       }
-      cargar(datos, false)
+      anonRef.current = anon
+      cargar(anon ? anon.restaurar(datos) : datos, false)
     } catch {
       // Sin backend o sin API key: modo demostración con el caso de ejemplo.
       await new Promise((res) => setTimeout(res, 900))
@@ -1126,6 +1259,16 @@ export default function App() {
             posturas={posturas}
             setPosturas={setPosturas}
             reanalisis={!!analisis}
+            anon={{
+              activo: anonActivo,
+              setActivo: setAnonActivo,
+              terminos,
+              onQuitar: (t) => setTerminosQuitados((q) => [...q, t]),
+              onAgregar: (t) => {
+                setTerminosQuitados((q) => q.filter((x) => x.toLowerCase() !== t.toLowerCase()))
+                setTerminosExtra((x) => [...x, t])
+              },
+            }}
             lineasRojas={lineasRojas}
             setLineasRojas={setLineasRojas}
             onAnalizar={() => analizar()}
@@ -1133,7 +1276,7 @@ export default function App() {
             cargando={cargando}
             error={error}
             historial={historial}
-            onAbrir={(a) => { setAnalisisAnterior(null); cargar(a, false) }}
+            onAbrir={(a) => { setAnalisisAnterior(null); anonRef.current = null; cargar(a, false) }}
           />
         )}
         {pantalla === 2 && analisis && (
@@ -1166,6 +1309,7 @@ export default function App() {
             clausulas={clausulas}
             setClausula={(i, v) => setClausulas((c) => analisis.puntos.map((_, j) => (j === i ? v : c[j] || '')))}
             lineasRojas={lineasRojas}
+            anon={anonRef.current}
             onVolver={() => setPantalla(3)}
           />
         )}

@@ -15,8 +15,7 @@ Devuelve SOLO JSON válido con esta forma:
     "siguiente_accion": "string",
     "evidencia": "cita breve y textual del texto",
     "fuente": "de dónde sale la cita: Postura n · quién · fecha",
-    "cercania": 0,
-    "redaccion": "texto de la cláusula"
+    "cercania": 0
   }],
   "decisiones_pendientes": ["string"],
   "borrador_correo": "string"
@@ -31,7 +30,6 @@ Reglas adicionales:
 - Trazabilidad: "evidencia" es una cita textual corta (máximo 25 palabras) de la postura más reciente sobre el tema. "fuente" identifica esa postura con su número, quién la envió y su fecha, por ejemplo "Postura 3 · Rodrigo Garza · 9 dic". Si dentro del texto se identifica el autor de un comentario o un correo, úsalo. Si falta algún dato, omítelo, pero nunca lo inventes.
 - Si se proporcionan líneas rojas, evalúa el riesgo contra ellas: cualquier tema donde la postura de la contraparte cruce o presione una línea roja es riesgo alto. "motivo_riesgo" explica en una frase el porqué, mencionando la línea roja o la cifra concreta cuando aplique.
 - "cercania" es un número de 0 a 100 que indica qué tan cerca están las dos posturas en ese tema: 100 si ya hay acuerdo, alrededor de 60 si la diferencia es menor o de detalle, alrededor de 40 si sigue abierto sin respuesta, y menos de 20 si las posturas están muy lejos o hubo rechazo.
-- "redaccion" es OBLIGATORIA para todos los temas, sin excepción: el texto de la cláusula listo para llevar al contrato, en estilo contractual mexicano, claro y sin rebuscamientos. Si el tema está aceptado, redacta lo acordado tal cual. Si no, redacta una propuesta coherente con la siguiente acción recomendada y con las líneas rojas. Si el texto menciona el número de cláusula, encabeza con su ordinal y título (por ejemplo "QUINTA. PLAZO DE PAGO."). No inventes cifras, tasas, plazos ni nombres que no aparezcan; donde falte un dato escribe [__]. Llama a las partes por su rol (por ejemplo EL PRESTADOR y EL CLIENTE).
 - El borrador de correo va dirigido a la contraparte, en tono profesional y natural, sin fórmulas rebuscadas ni la palabra "estimado". Debe cubrir TODOS los temas, no solo los aceptados:
   · confirma brevemente lo aceptado;
   · da la posición recomendada en cada tema con contrapropuesta o rechazado;
@@ -39,11 +37,48 @@ Reglas adicionales:
   · incluye una línea que aclare que los temas abiertos no se consideran aceptados y que el acuerdo queda sujeto a la versión final del contrato.
   Un correo que calla sobre un tema rechazado o sin respuesta puede leerse como aceptación tácita; no lo permitas.
 - Si se proporcionan TEMAS DEL ANÁLISIS ANTERIOR, usa exactamente esos mismos nombres para los temas que sigan en la negociación, y agrega temas nuevos solo si aparecen.
-- No uses markdown ni bloques de código. Solo el objeto JSON.`
+- El texto puede traer marcadores de anonimización como [NOMBRE 1], [EMPRESA 2], [CORREO 1] o [TELÉFONO 1]. Úsalos tal cual en tu respuesta (por ejemplo en la fuente o en el correo), sin cambiarlos, traducirlos ni adivinar a quién corresponden.
+- Sé conciso: cada campo de texto en una o dos frases (la evidencia, máximo 25 palabras). Incluye todos los temas negociados, aunque sean muchos.
+- Entrega el resultado llamando a la herramienta entregar_analisis.`
+
+const TEXTO = { type: 'string' }
+const HERRAMIENTA = {
+  name: 'entregar_analisis',
+  description: 'Entrega el análisis estructurado de la negociación.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      resumen: TEXTO,
+      puntos: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            tema: TEXTO,
+            mi_posicion: TEXTO,
+            su_posicion: TEXTO,
+            estado: { type: 'string', enum: ['aceptado', 'contrapropuesta', 'rechazado', 'pendiente'] },
+            riesgo: { type: 'string', enum: ['bajo', 'medio', 'alto'] },
+            motivo_riesgo: TEXTO,
+            siguiente_accion: TEXTO,
+            evidencia: TEXTO,
+            fuente: TEXTO,
+            cercania: { type: 'number' },
+          },
+          required: ['tema', 'mi_posicion', 'su_posicion', 'estado', 'riesgo', 'motivo_riesgo', 'siguiente_accion', 'evidencia', 'fuente', 'cercania'],
+        },
+      },
+      decisiones_pendientes: { type: 'array', items: TEXTO },
+      borrador_correo: TEXTO,
+    },
+    required: ['resumen', 'puntos', 'decisiones_pendientes', 'borrador_correo'],
+  },
+}
 
 const PROMPT_CLAUSULA = `Eres un abogado senior en México. Redacta UNA cláusula contractual para el tema indicado, lista para llevar al contrato, en estilo contractual mexicano, claro y sin rebuscamientos.
 Si el tema está aceptado, redacta lo acordado tal cual. Si no, redacta una propuesta coherente con la siguiente acción recomendada y con las líneas rojas.
 No inventes cifras, tasas, plazos ni nombres que no aparezcan; donde falte un dato escribe [__]. Llama a las partes por su rol.
+Si el texto trae marcadores como [NOMBRE 1] o [EMPRESA 2], consérvalos tal cual.
 Devuelve solo el texto de la cláusula, sin comentarios, sin markdown.`
 
 const ESTADOS = ['aceptado', 'contrapropuesta', 'rechazado', 'pendiente']
@@ -78,7 +113,17 @@ function validar(datos) {
   return datos
 }
 
-async function llamarClaude(apiKey, system, mensaje, maxTokens) {
+async function llamarClaude(apiKey, system, mensaje, maxTokens, herramienta) {
+  const cuerpo = {
+    model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
+    max_tokens: maxTokens,
+    system,
+    messages: [{ role: 'user', content: mensaje }],
+  }
+  if (herramienta) {
+    cuerpo.tools = [herramienta]
+    cuerpo.tool_choice = { type: 'tool', name: herramienta.name }
+  }
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -86,12 +131,7 @@ async function llamarClaude(apiKey, system, mensaje, maxTokens) {
       'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify({
-      model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
-      max_tokens: maxTokens,
-      system,
-      messages: [{ role: 'user', content: mensaje }],
-    }),
+    body: JSON.stringify(cuerpo),
   })
   if (!r.ok) {
     console.error('Error de la API de Anthropic', r.status, await r.text())
@@ -99,9 +139,10 @@ async function llamarClaude(apiKey, system, mensaje, maxTokens) {
     e.status = 502
     throw e
   }
-  const data = await r.json()
-  return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')
+  return r.json()
 }
+
+const textoDe = (data) => (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')
 
 // Tiempo máximo de la función: con documentos largos el análisis puede tardar un par de minutos.
 export const config = { maxDuration: 300 }
@@ -134,7 +175,7 @@ SU POSICIÓN: ${punto.su_posicion}
 SIGUIENTE ACCIÓN RECOMENDADA: ${punto.siguiente_accion}
 MIS LÍNEAS ROJAS: ${rojas}`
     try {
-      const redaccion = (await llamarClaude(apiKey, PROMPT_CLAUSULA, mensaje, 1500)).trim()
+      const redaccion = textoDe(await llamarClaude(apiKey, PROMPT_CLAUSULA, mensaje, 2000)).trim()
       res.status(200).json({ redaccion })
     } catch (e) {
       console.error(e)
@@ -157,8 +198,17 @@ MIS LÍNEAS ROJAS: ${rojas}`
   const mensaje = `TEXTO DE LA NEGOCIACIÓN:\n${texto}\n\nMIS LÍNEAS ROJAS:\n${rojas}${previos}`
 
   try {
-    const respuesta = await llamarClaude(apiKey, SYSTEM_PROMPT, mensaje, 16000)
-    res.status(200).json(validar(extraerJSON(respuesta)))
+    const data = await llamarClaude(apiKey, SYSTEM_PROMPT, mensaje, 20000, HERRAMIENTA)
+    if (data.stop_reason === 'max_tokens') {
+      console.error('Respuesta cortada por longitud', data.usage)
+      res.status(422).json({
+        error: 'La negociación tiene tantos temas que la respuesta se cortó. Quita anexos o texto que no esté a discusión, o analiza el contrato por partes.',
+      })
+      return
+    }
+    const herramienta = (data.content || []).find((b) => b.type === 'tool_use')
+    const datos = herramienta ? herramienta.input : extraerJSON(textoDe(data))
+    res.status(200).json(validar(datos))
   } catch (e) {
     console.error(e)
     res
