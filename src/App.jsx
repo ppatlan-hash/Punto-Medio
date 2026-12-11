@@ -1261,7 +1261,8 @@ function Reporte({ analisis, fuente }) {
 
 /* ---------------- Aviso de privacidad ---------------- */
 
-const RESPONSABLE = 'Paulina Patlán Reynoso'
+const RESPONSABLE = 'Themis Global Consulting, S.C.'
+const DOMICILIO = 'Cvl. Medas 1186, Col. Altamira, Zapopan, Jalisco, México'
 const CONTACTO = 'p.patlan@constellalegal.com'
 
 function AvisoPrivacidad({ onCerrar }) {
@@ -1289,8 +1290,8 @@ function AvisoPrivacidad({ onCerrar }) {
         </div>
         <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-700">
           <p>
-            <strong>Responsable.</strong> {RESPONSABLE}, responsable del proyecto Punto Medio, es responsable del tratamiento de los datos personales que se
-            procesen en esta herramienta, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares. Contacto: {CONTACTO}.
+            <strong>Responsable.</strong> {RESPONSABLE}, con domicilio en {DOMICILIO}, es responsable del tratamiento de los datos personales que se procesen en
+            Punto Medio, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares. Contacto: {CONTACTO}.
           </p>
           <p>
             <strong>Qué datos se tratan.</strong> El contenido que tú pegas o subes: correos, comentarios y documentos de una negociación, que pueden incluir nombres,
