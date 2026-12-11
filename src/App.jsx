@@ -353,6 +353,12 @@ function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, tex
     return ocultos.sustituciones().length
   }, [ocultos, textoCompleto])
 
+  const vista = useMemo(() => {
+    if (!verEnvio) return null
+    const a = crearAnonimizador(terminos)
+    return { texto: a.anonimizar(textoCompleto), sustituciones: a.sustituciones() }
+  }, [verEnvio, terminos, textoCompleto])
+
   if (!abierto)
     return (
       <section className="tarjeta flex items-center justify-between gap-3 px-5 py-4">
@@ -374,11 +380,6 @@ function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, tex
       </section>
     )
 
-  const vista = useMemo(() => {
-    if (!verEnvio) return null
-    const a = crearAnonimizador(terminos)
-    return { texto: a.anonimizar(textoCompleto), sustituciones: a.sustituciones() }
-  }, [verEnvio, terminos, textoCompleto])
 
   return (
     <section className="tarjeta p-6">
