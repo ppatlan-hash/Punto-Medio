@@ -429,7 +429,7 @@ function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, tex
   )
 }
 
-function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir, reanalisis, anon }) {
+function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, progreso, error, historial, onAbrir, reanalisis, anon }) {
   const total = componerPosturas(posturas).length
   const refFinal = useRef(null)
 
@@ -505,7 +505,7 @@ function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRoja
           {cargando ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              Analizando… puede tardar un par de minutos
+              {progreso || 'Analizando…'}
             </>
           ) : reanalisis ? (
             'Actualizar análisis'
@@ -513,6 +513,7 @@ function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRoja
             'Analizar negociación'
           )}
         </button>
+        {cargando && <p className="-mt-2 px-1 text-xs text-slate-500">Las negociaciones largas se analizan por partes, tema por tema. Puede tardar unos minutos; no cierres la página.</p>}
 
         {historial.length > 0 && (
           <section className="tarjeta p-6">
@@ -1122,6 +1123,7 @@ export default function App() {
   const [filtro, setFiltro] = useState(null)
   const [vista, setVista] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 768 ? 'tarjetas' : 'tabla'))
   const [cargando, setCargando] = useState(false)
+  const [progreso, setProgreso] = useState('')
   const [error, setError] = useState('')
   const [modoDemo, setModoDemo] = useState(false)
   const [historial, setHistorial] = useState([])
@@ -1177,32 +1179,109 @@ export default function App() {
       setCargando(false)
       return
     }
-    try {
-      const r = await fetch('/api/analizar', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          texto: anon ? anon.anonimizar(textoAUsar) : textoAUsar,
-          lineasRojas: anon ? anon.anonimizar(lineasAUsar) : lineasAUsar,
-          temasPrevios: previo ? previo.puntos.map((p) => (anon ? anon.anonimizar(p.tema) : p.tema)) : [],
-        }),
-      })
-      const tipo = r.headers.get('content-type') || ''
-      if (!tipo.includes('application/json')) throw new Error('sin_api')
+    const env = (t) => (anon ? anon.anonimizar(t) : t)
+    const texto = env(textoAUsar)
+    const rojas = env(lineasAUsar)
+
+    const llamar = async (cuerpo) => {
+      const r = await fetch('/api/analizar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) })
+      if (!(r.headers.get('content-type') || '').includes('application/json')) throw Object.assign(new Error('sin_api'), { sinApi: true })
       const datos = await r.json()
-      if (r.status === 503 && datos.error === 'sin_api_key') throw new Error('sin_api')
-      if (!r.ok) {
-        setError(datos.error || 'Algo falló al analizar. Intenta de nuevo.')
-        return
+      if (r.status === 503 && datos.error === 'sin_api_key') throw Object.assign(new Error('sin_api'), { sinApi: true })
+      if (r.status === 413) throw Object.assign(new Error('cortada'), { cortada: true })
+      if (!r.ok) throw Object.assign(new Error(datos.error || 'Algo falló al analizar. Intenta de nuevo.'), { status: r.status })
+      return datos
+    }
+    // Un reintento ante fallas pasajeras del servicio.
+    const conReintento = async (cuerpo) => {
+      try {
+        return await llamar(cuerpo)
+      } catch (e) {
+        if (e.sinApi || e.cortada || e.status === 400) throw e
+        await new Promise((res) => setTimeout(res, 1500))
+        return llamar(cuerpo)
       }
+    }
+
+    try {
+      // 1. Qué temas están en negociación.
+      setProgreso('Identificando los temas…')
+      const { temas } = await conReintento({
+        modo: 'temas',
+        texto,
+        lineasRojas: rojas,
+        temasPrevios: previo ? previo.puntos.map((p) => env(p.tema)) : [],
+      })
+      if (!temas?.length) throw new Error('No encontré temas en negociación en el texto. Revisa que las posturas tengan contenido.')
+
+      // 2. Análisis por grupos de temas. Si un grupo no cabe en una respuesta, se divide.
+      let hechos = 0
+      setProgreso(`Analizando ${temas.length} temas…`)
+      const analizarGrupo = async (grupo) => {
+        try {
+          const { puntos } = await conReintento({ modo: 'puntos', texto, lineasRojas: rojas, temas: grupo })
+          hechos += grupo.length
+          setProgreso(`Analizando temas: ${Math.min(hechos, temas.length)} de ${temas.length}…`)
+          return puntos
+        } catch (e) {
+          if (!e.cortada) throw e
+          if (grupo.length > 1) {
+            const m = Math.ceil(grupo.length / 2)
+            return [...(await analizarGrupo(grupo.slice(0, m))), ...(await analizarGrupo(grupo.slice(m)))]
+          }
+          hechos += 1
+          return [
+            {
+              tema: grupo[0],
+              mi_posicion: '—',
+              su_posicion: '—',
+              estado: 'pendiente',
+              riesgo: 'medio',
+              motivo_riesgo: 'Este tema no se pudo analizar automáticamente; revísalo a mano.',
+              siguiente_accion: 'Revisar el tema directamente en el documento.',
+              evidencia: '',
+              fuente: '',
+              redaccion: '',
+              cercania: null,
+            },
+          ]
+        }
+      }
+      const TAM = 5
+      const grupos = []
+      for (let i = 0; i < temas.length; i += TAM) grupos.push(temas.slice(i, i + TAM))
+      const resultados = new Array(grupos.length)
+      // El primer grupo va solo para que el texto quede en caché; luego, de tres en tres.
+      resultados[0] = await analizarGrupo(grupos[0])
+      for (let i = 1; i < grupos.length; i += 3) {
+        const lote = grupos.slice(i, i + 3)
+        const res = await Promise.all(lote.map(analizarGrupo))
+        res.forEach((r, k) => (resultados[i + k] = r))
+      }
+      const puntos = resultados.flat()
+
+      // 3. Resumen, decisiones y correo.
+      setProgreso('Preparando el correo…')
+      const participantes = posturasAUsar
+        .filter((p) => p.texto.trim())
+        .map((p, i) => env([`Postura ${i + 1}`, p.parte === 'nosotros' ? 'Nuestra parte' : p.parte === 'contraparte' ? 'Contraparte' : 'Otro', p.quien, p.fecha].filter(Boolean).join(' · ')))
+        .join('\n')
+      const cierre = await conReintento({ modo: 'cierre', puntos, participantes, lineasRojas: rojas })
+
+      const datos = { ...cierre, puntos }
       anonRef.current = anon
       cargar(anon ? anon.restaurar(datos) : datos, false)
-    } catch {
-      // Sin backend o sin API key: modo demostración con el caso de ejemplo.
-      await new Promise((res) => setTimeout(res, 900))
-      cargar(ANALISIS_EJEMPLO, true)
+    } catch (e) {
+      if (e.sinApi) {
+        // Sin backend o sin API key: modo demostración con el caso de ejemplo.
+        await new Promise((res) => setTimeout(res, 900))
+        cargar(ANALISIS_EJEMPLO, true)
+      } else {
+        setError(e.message || 'Algo falló al analizar. Intenta de nuevo.')
+      }
     } finally {
       setCargando(false)
+      setProgreso('')
     }
   }
 
@@ -1274,6 +1353,7 @@ export default function App() {
             onAnalizar={() => analizar()}
             onEjemplo={usarEjemplo}
             cargando={cargando}
+            progreso={progreso}
             error={error}
             historial={historial}
             onAbrir={(a) => { setAnalisisAnterior(null); anonRef.current = null; cargar(a, false) }}
