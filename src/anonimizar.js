@@ -22,9 +22,11 @@ export function sugerirTerminos(posturas) {
   const agregar = (t) => {
     const limpio = String(t || '')
       .replace(TITULOS, '')
+      .replace(/^(hola|querid[oa])\s+/i, '')
       .replace(/["'<>]/g, '')
       .trim()
-    if (limpio.length >= 3 && !/^(nuestra parte|contraparte|otro|cliente|proveedor)$/i.test(limpio)) encontrados.add(limpio)
+    if (limpio.length >= 3 && !/^(nuestra parte|contraparte|otro|cliente|proveedor|asunto|fecha|para|de|respecto|comentarios|re|fw|nota|anexo|cl[aá]usula|hola|saludos|gracias|atentamente|buenas|buenos|querido|querida)$/i.test(limpio))
+      encontrados.add(limpio)
   }
   for (const p of posturas) {
     agregar(p.quien)
@@ -33,10 +35,18 @@ export function sugerirTerminos(posturas) {
     for (const m of texto.matchAll(/^(?:De|Para|CC|From|To)\s*:\s*([^<\n,]+?)(?:\s*<|\s*$)/gim)) agregar(m[1])
     // Dominios de correo corporativo: franco@cofran.com.mx -> COFRAN
     for (const m of texto.matchAll(/@([\w-]+)\./g)) if (!CORREOS_PUBLICOS.has(m[1].toLowerCase())) agregar(m[1].toUpperCase())
+    // Saludos y firmas: "Hola Rodrigo:", "Perla, buenas tardes", "Saludos,\nAndrea"
+    const NOMBRE = '([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\\s[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?)'
+    for (const m of texto.matchAll(new RegExp(`^(?:Hola|Buen[oa]s?\\s+(?:días|tardes|noches)|Querid[oa])\\s*,?\\s+${NOMBRE}\\s*[,:]`, 'gm'))) agregar(m[1])
+    for (const m of texto.matchAll(new RegExp(`^${NOMBRE}\\s*[,:]\\s*(?:[Bb]uen[oa]s|[Hh]ola|[Gg]racias|[Tt]e comparto|[Ll]e comparto)`, 'gm'))) agregar(m[1])
+    for (const m of texto.matchAll(new RegExp(`(?:Saludos|Atentamente|Un saludo|Gracias|Quedo atent[oa])[.,!]?\\s*\\n+\\s*${NOMBRE}\\s*$`, 'gm'))) agregar(m[1])
     // Autores de comentarios de Word: "- Rodrigo Garza (sobre: ...)"
     for (const m of texto.matchAll(/^- ([^(:\n]{3,40}?) (?:\(sobre|insertó|eliminó)/gm)) agregar(m[1])
   }
-  return [...encontrados]
+  // "Rodrigo" sobra si ya está "Rodrigo Garza": el nombre completo cubre sus partes.
+  const lista = [...encontrados]
+  const compuestos = lista.filter((t) => t.includes(' ')).map((t) => t.toLowerCase().split(/\s+/))
+  return lista.filter((t) => t.includes(' ') || !compuestos.some((ws) => ws.includes(t.toLowerCase())))
 }
 
 export function crearAnonimizador(terminos = []) {

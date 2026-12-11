@@ -30,7 +30,7 @@ Para cada tema:
 - estado: la última postura de la contraparte (aceptado, contrapropuesta, rechazado o pendiente si no ha respondido).
 - riesgo y motivo_riesgo: si hay líneas rojas, cualquier tema donde la contraparte cruce o presione una línea roja es riesgo alto; el motivo va en una frase, con la cifra o la línea roja concreta.
 - siguiente_accion: una o dos frases.
-- evidencia: cita textual corta (máximo 25 palabras) de la postura más reciente sobre el tema; fuente: "Postura n · quién · fecha" (omite lo que falte, nunca lo inventes).
+- evidencia: copia EXACTA, palabra por palabra y sin corregir nada, de un fragmento corto (máximo 25 palabras) de la postura más reciente sobre el tema; la app verifica que aparezca tal cual en el texto; fuente: "Postura n · quién · fecha" (omite lo que falte, nunca lo inventes).
 - cercania: 0 a 100. 100 si hay acuerdo, ~60 si la diferencia es de detalle, ~40 si sigue sin respuesta, menos de 20 si las posturas están muy lejos o hubo rechazo.
 Sé conciso. Entrega el resultado llamando a la herramienta entregar_puntos.`
 

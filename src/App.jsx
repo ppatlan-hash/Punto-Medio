@@ -88,6 +88,8 @@ function Riesgo({ nivel }) {
 }
 
 // Las dos posturas avanzan desde los extremos hacia el centro; si se tocan, hay acuerdo.
+const distanciaTexto = (c) => (c >= 100 ? 'Acuerdo' : c >= 70 ? 'Muy cerca' : c >= 45 ? 'Cerca' : c >= 20 ? 'Lejos' : 'Muy lejos')
+
 function BarraPuntoMedio({ cercania, compacta = false }) {
   const mitad = cercania / 2
   const acuerdo = cercania >= 100
@@ -104,9 +106,9 @@ function BarraPuntoMedio({ cercania, compacta = false }) {
         />
       </div>
       {!compacta && (
-        <div className="mt-1.5 flex justify-between text-[11px] text-slate-400">
+        <div className="mt-1.5 flex justify-between text-[11px] text-slate-500">
           <span>Tú</span>
-          <span>{acuerdo ? 'Acuerdo' : `${100 - cercania}% de distancia`}</span>
+          <span className="font-medium text-slate-500">{distanciaTexto(cercania)}</span>
           <span>Contraparte</span>
         </div>
       )}
@@ -340,9 +342,38 @@ function Postura({ postura, numero, ultima, onCambio, onBorrar, puedeBorrar }) {
   )
 }
 
-function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, textoCompleto }) {
+function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, textoCompleto, onAviso }) {
   const [nuevo, setNuevo] = useState('')
   const [verEnvio, setVerEnvio] = useState(false)
+  const [abierto, setAbierto] = useState(false)
+  const ocultos = useMemo(() => (activo ? crearAnonimizador(terminos) : null), [activo, terminos])
+  const totalOcultos = useMemo(() => {
+    if (!ocultos) return 0
+    ocultos.anonimizar(textoCompleto)
+    return ocultos.sustituciones().length
+  }, [ocultos, textoCompleto])
+
+  if (!abierto)
+    return (
+      <section className="tarjeta flex items-center justify-between gap-3 px-5 py-4">
+        <div className="flex items-center gap-2.5 text-sm">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${activo ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+          <span className="text-slate-700">
+            {activo ? (
+              <>
+                Anonimización activa{totalOcultos > 0 && <span className="text-slate-500"> · {totalOcultos} datos ocultos</span>}
+              </>
+            ) : (
+              'Anonimización desactivada'
+            )}
+          </span>
+        </div>
+        <button className="text-sm font-medium text-marino-700 hover:underline" onClick={() => setAbierto(true)}>
+          Ver y editar
+        </button>
+      </section>
+    )
+
   const vista = useMemo(() => {
     if (!verEnvio) return null
     const a = crearAnonimizador(terminos)
@@ -353,6 +384,9 @@ function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, tex
     <section className="tarjeta p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
+          <button className="float-right ml-2 text-xs text-slate-500 hover:text-marino-700" onClick={() => setAbierto(false)}>
+            Contraer
+          </button>
           <h3 className="font-medium text-marino-900">Anonimizar antes de enviar</h3>
           <p className="mt-1 text-sm text-slate-500">
             Nombres, empresas, correos, teléfonos, RFC y cuentas se cambian por marcadores. La IA no los ve y el resultado regresa con los datos reales.
@@ -425,6 +459,9 @@ function PanelAnonimizar({ activo, setActivo, terminos, onQuitar, onAgregar, tex
         </>
       )}
       {!activo && <p className="mt-3 text-xs text-amber-700">Desactivado: el texto se envía tal cual.</p>}
+      <button className="mt-3 block text-xs text-slate-500 underline hover:text-marino-700" onClick={onAviso}>
+        Aviso de privacidad
+      </button>
     </section>
   )
 }
@@ -571,7 +608,7 @@ function Guardar({ onGuardar }) {
   )
 }
 
-function Tabla({ puntos, antes = [] }) {
+function Tabla({ puntos, antes = [], fuente }) {
   return (
     <div className="tarjeta overflow-hidden">
       <div className="overflow-x-auto">
@@ -598,12 +635,7 @@ function Tabla({ puntos, antes = [] }) {
                 <td className="px-5 py-4 text-slate-600">{p.mi_posicion}</td>
                 <td className="px-5 py-4 text-slate-600">
                   {p.su_posicion}
-                  {p.evidencia && (
-                    <div className="mt-2 border-l-2 border-slate-200 pl-2 text-xs">
-                      <p className="italic text-slate-500">“{p.evidencia.replace(/^["“”]+|["“”]+$/g, '')}”</p>
-                      {p.fuente && <p className="mt-1 text-slate-400">— {p.fuente}</p>}
-                    </div>
-                  )}
+                  <Evidencia p={p} fuente={fuente} clase="mt-2 border-l-2 border-slate-200 pl-2" />
                 </td>
                 <td className="px-5 py-4">
                   <ChipEstado estado={p.estado} />
@@ -611,7 +643,7 @@ function Tabla({ puntos, antes = [] }) {
                 </td>
                 <td className="px-5 py-4">
                   <Riesgo nivel={p.riesgo} />
-                  {p.motivo_riesgo && <p className="mt-1.5 max-w-[180px] text-xs leading-snug text-slate-500">{p.motivo_riesgo}</p>}
+                  {p.motivo_riesgo && <p className="mt-1.5 max-w-[180px] text-xs leading-snug text-slate-600">{p.motivo_riesgo}</p>}
                 </td>
                 <td className="px-5 py-4 text-slate-700">{p.siguiente_accion}</td>
               </tr>
@@ -623,7 +655,7 @@ function Tabla({ puntos, antes = [] }) {
   )
 }
 
-function Tarjetas({ puntos, antes = [] }) {
+function Tarjetas({ puntos, antes = [], fuente }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {puntos.map((p, i) => (
@@ -646,18 +678,13 @@ function Tarjetas({ puntos, antes = [] }) {
             <div>
               <p className="etiqueta">Su posición</p>
               <p className="mt-1 text-sm leading-relaxed text-slate-700">{p.su_posicion}</p>
-              {p.evidencia && (
-                <div className="mt-2 text-xs">
-                  <p className="italic text-slate-500">“{p.evidencia.replace(/^["“”]+|["“”]+$/g, '')}”</p>
-                  {p.fuente && <p className="mt-1 text-slate-400">— {p.fuente}</p>}
-                </div>
-              )}
+              <Evidencia p={p} fuente={fuente} clase="mt-2" />
             </div>
           </div>
           <div className="mt-auto pt-5">
             <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-4">
               <Riesgo nivel={p.riesgo} />
-              {p.motivo_riesgo && <p className="text-xs leading-snug text-slate-500">{p.motivo_riesgo}</p>}
+              {p.motivo_riesgo && <p className="text-xs leading-snug text-slate-600">{p.motivo_riesgo}</p>}
               <p className="text-sm leading-relaxed text-slate-700">
                 <span className="font-medium text-marino-900">Siguiente acción: </span>
                 {p.siguiente_accion}
@@ -666,6 +693,39 @@ function Tarjetas({ puntos, antes = [] }) {
           </div>
         </article>
       ))}
+    </div>
+  )
+}
+
+// Comprueba que la cita exista textualmente en lo que subió el usuario.
+const plano = (t) =>
+  String(t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9$%]+/g, ' ')
+    .trim()
+
+function verificarCita(cita, fuente) {
+  if (!cita || !fuente) return null
+  const texto = ' ' + plano(fuente) + ' '
+  const trozos = String(cita)
+    .split(/\.\.\.|…|\[\.\.\.\]/)
+    .map(plano)
+    .filter((t) => t.split(' ').length >= 2)
+  if (!trozos.length) return null
+  return trozos.every((t) => texto.includes(' ' + t + ' ') || texto.includes(t))
+}
+
+function Evidencia({ p, fuente, clase = '' }) {
+  if (!p.evidencia) return null
+  const ok = verificarCita(p.evidencia, fuente)
+  return (
+    <div className={`text-xs ${clase}`}>
+      <p className="italic text-slate-600">“{p.evidencia.replace(/^["“”]+|["“”]+$/g, '')}”</p>
+      {p.fuente && <p className="mt-1 text-slate-500">— {p.fuente}</p>}
+      {ok === true && <p className="mt-1 font-medium text-emerald-700">✓ Cita verificada en el texto</p>}
+      {ok === false && <p className="mt-1 font-medium text-amber-700">⚠ No aparece textual en lo que subiste: revísala</p>}
     </div>
   )
 }
@@ -697,7 +757,7 @@ function compararAnalisis(anterior, actual) {
   return { cambios, previo }
 }
 
-function Mapa({ analisis, anterior, onAgregar, filtro, setFiltro, vista, setVista, onCorreo, onEditar, onGuardar }) {
+function Mapa({ analisis, anterior, fuente, onAgregar, filtro, setFiltro, vista, setVista, onCorreo, onEditar, onGuardar }) {
   const { cambios, previo } = useMemo(() => compararAnalisis(anterior, analisis), [anterior, analisis])
   const conteo = useMemo(() => {
     const c = { aceptado: 0, contrapropuesta: 0, rechazado: 0, pendiente: 0 }
@@ -716,8 +776,12 @@ function Mapa({ analisis, anterior, onAgregar, filtro, setFiltro, vista, setVist
           <div>
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="font-serif text-2xl font-medium text-marino-900">Estado de la negociación</h2>
-              <span className="text-sm tabular-nums text-slate-500">
-                <span className="font-serif text-3xl font-medium text-marino-900">{avance}%</span> cerrado
+              <span className="text-right text-sm tabular-nums text-slate-500">
+                <span className="font-serif text-3xl font-medium text-marino-900">
+                  {conteo.aceptado} de {analisis.puntos.length}
+                </span>{' '}
+                temas cerrados
+                <span className="block text-xs text-slate-400">{avance}% de la negociación</span>
               </span>
             </div>
             <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-slate-100">
@@ -806,9 +870,9 @@ function Mapa({ analisis, anterior, onAgregar, filtro, setFiltro, vista, setVist
       </div>
 
       {vista === 'tabla' ? (
-        <Tabla puntos={puntos} antes={puntos.map((p) => previo[analisis.puntos.indexOf(p)])} />
+        <Tabla puntos={puntos} antes={puntos.map((p) => previo[analisis.puntos.indexOf(p)])} fuente={fuente} />
       ) : (
-        <Tarjetas puntos={puntos} antes={puntos.map((p) => previo[analisis.puntos.indexOf(p)])} />
+        <Tarjetas puntos={puntos} antes={puntos.map((p) => previo[analisis.puntos.indexOf(p)])} fuente={fuente} />
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -818,6 +882,9 @@ function Mapa({ analisis, anterior, onAgregar, filtro, setFiltro, vista, setVist
           </button>
           <button className="btn-secundario" onClick={onAgregar}>
             + Agregar nueva postura
+          </button>
+          <button className="btn-secundario" onClick={() => window.print()}>
+            Exportar PDF
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -1110,6 +1177,157 @@ function Clausulas({ puntos, clausulas, setClausula, lineasRojas, anon, onVolver
   )
 }
 
+/* ---------------- Reporte para PDF ---------------- */
+
+function Reporte({ analisis, fuente }) {
+  if (!analisis) return null
+  const conteo = { aceptado: 0, contrapropuesta: 0, rechazado: 0, pendiente: 0 }
+  analisis.puntos.forEach((p) => (conteo[p.estado] = (conteo[p.estado] || 0) + 1))
+  const fecha = new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
+  return (
+    <div className="hidden text-[11pt] leading-snug text-black print:block">
+      <div className="flex items-end justify-between border-b-2 border-marino-700 pb-3">
+        <div className="flex items-center gap-2">
+          <Logo size={24} />
+          <span className="font-serif text-xl">Punto Medio</span>
+        </div>
+        <span className="text-xs text-slate-600">Estado de la negociación · {fecha}</span>
+      </div>
+      <p className="mt-4 text-sm">
+        <strong>
+          {conteo.aceptado} de {analisis.puntos.length} temas cerrados.
+        </strong>{' '}
+        {conteo.contrapropuesta} con contrapropuesta, {conteo.rechazado} rechazados y {conteo.pendiente} pendientes.
+      </p>
+      {analisis.resumen && <p className="mt-2 text-sm">{analisis.resumen}</p>}
+      {analisis.puntos.map((p, i) => {
+        const ok = verificarCita(p.evidencia, fuente)
+        return (
+          <div key={i} className="mt-4 border-t border-slate-300 pt-3" style={{ breakInside: 'avoid' }}>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-serif text-base font-semibold">{p.tema}</p>
+              <p className="text-xs">
+                {ESTADOS[p.estado]?.etiqueta} · Riesgo {RIESGOS[p.riesgo]?.etiqueta.toLowerCase()} · {distanciaTexto(cercaniaDe(p))}
+              </p>
+            </div>
+            <table className="mt-1 w-full text-xs">
+              <tbody>
+                <tr>
+                  <td className="w-32 py-0.5 align-top text-slate-600">Nuestra posición</td>
+                  <td className="py-0.5">{p.mi_posicion}</td>
+                </tr>
+                <tr>
+                  <td className="py-0.5 align-top text-slate-600">Su posición</td>
+                  <td className="py-0.5">{p.su_posicion}</td>
+                </tr>
+                {p.evidencia && (
+                  <tr>
+                    <td className="py-0.5 align-top text-slate-600">Cita</td>
+                    <td className="py-0.5 italic">
+                      “{p.evidencia.replace(/^["“”]+|["“”]+$/g, '')}” {p.fuente && <span className="not-italic">— {p.fuente}</span>}
+                      {ok === false && <span className="not-italic"> (no verificada)</span>}
+                    </td>
+                  </tr>
+                )}
+                {p.motivo_riesgo && (
+                  <tr>
+                    <td className="py-0.5 align-top text-slate-600">Por qué el riesgo</td>
+                    <td className="py-0.5">{p.motivo_riesgo}</td>
+                  </tr>
+                )}
+                <tr>
+                  <td className="py-0.5 align-top text-slate-600">Siguiente acción</td>
+                  <td className="py-0.5">{p.siguiente_accion}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )
+      })}
+      {analisis.decisiones_pendientes?.length > 0 && (
+        <div className="mt-5 border-t border-slate-300 pt-3" style={{ breakInside: 'avoid' }}>
+          <p className="font-serif text-base font-semibold">Decisiones pendientes</p>
+          <ul className="mt-1 list-disc pl-5 text-sm">
+            {analisis.decisiones_pendientes.map((d, i) => (
+              <li key={i}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="mt-6 text-[9pt] text-slate-500">Documento de trabajo generado con apoyo de IA. No sustituye la revisión profesional del contrato.</p>
+    </div>
+  )
+}
+
+/* ---------------- Aviso de privacidad ---------------- */
+
+const RESPONSABLE = 'Paulina Patlán Reynoso'
+const CONTACTO = 'p.patlan@constellalegal.com'
+
+function AvisoPrivacidad({ onCerrar }) {
+  useEffect(() => {
+    const esc = (e) => e.key === 'Escape' && onCerrar()
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onCerrar])
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-marino-900/40 p-4 print:hidden" onClick={onCerrar}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-aviso"
+        className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl bg-white p-6 shadow-xl md:p-8"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="titulo-aviso" className="font-serif text-2xl font-medium text-marino-900">
+            Aviso de privacidad
+          </h2>
+          <button className="text-sm text-slate-500 hover:text-marino-700" onClick={onCerrar}>
+            Cerrar
+          </button>
+        </div>
+        <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-700">
+          <p>
+            <strong>Responsable.</strong> {RESPONSABLE}, responsable del proyecto Punto Medio, es responsable del tratamiento de los datos personales que se
+            procesen en esta herramienta, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares. Contacto: {CONTACTO}.
+          </p>
+          <p>
+            <strong>Qué datos se tratan.</strong> El contenido que tú pegas o subes: correos, comentarios y documentos de una negociación, que pueden incluir nombres,
+            datos de contacto y datos patrimoniales de las partes. No se piden datos sensibles; te pedimos no incluirlos.
+          </p>
+          <p>
+            <strong>Para qué.</strong> Únicamente para analizar la negociación que tú solicitas: ordenar las posturas por tema, evaluar el riesgo, proponer un correo
+            y redactar cláusulas. No se usan para publicidad, perfiles ni ninguna otra finalidad.
+          </p>
+          <p>
+            <strong>Cómo se tratan.</strong> Los archivos se leen en tu navegador; no se suben a servidores de Punto Medio. Con la anonimización activada, los nombres,
+            empresas, correos, teléfonos, RFC, CURP y cuentas se sustituyen por marcadores antes de salir de tu equipo, y la tabla de equivalencias nunca sale de tu
+            navegador. El texto resultante se envía, a través de un servidor intermedio que no lo almacena, al proveedor de inteligencia artificial Anthropic, que lo
+            procesa como encargado para devolver el análisis y, conforme a sus términos comerciales, no lo usa para entrenar modelos.
+          </p>
+          <p>
+            <strong>Conservación.</strong> Tu trabajo se guarda solo en este navegador para que no lo pierdas al recargar. Puedes borrarlo en cualquier momento con
+            “Nueva negociación”. Si se habilita el historial, se guarda únicamente el análisis, nunca el texto original.
+          </p>
+          <p>
+            <strong>Tu responsabilidad como usuario.</strong> Si incluyes datos de tus clientes o de terceros, eres responsable de contar con la legitimación para
+            tratarlos y de cumplir tus deberes de confidencialidad profesional. Recomendamos mantener la anonimización activa.
+          </p>
+          <p>
+            <strong>Derechos ARCO y revocación.</strong> Puedes ejercer tus derechos de acceso, rectificación, cancelación y oposición, o revocar tu consentimiento,
+            escribiendo a {CONTACTO}.
+          </p>
+          <p>
+            <strong>Cambios.</strong> Cualquier cambio a este aviso se publicará en esta misma sección. Punto Medio es un prototipo desarrollado para el hackatón de
+            Lawgic.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ---------------- App ---------------- */
 
 export default function App() {
@@ -1127,6 +1345,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [modoDemo, setModoDemo] = useState(false)
   const [historial, setHistorial] = useState([])
+  const [verAviso, setVerAviso] = useState(false)
   const refCaptura = useRef(null)
   const anonRef = useRef(null)
   const [anonActivo, setAnonActivo] = useState(true)
@@ -1139,6 +1358,68 @@ export default function App() {
   }, [sugeridos, terminosExtra, terminosQuitados])
 
   const recargarHistorial = () => listarNegociaciones().then(setHistorial).catch(() => setHistorial([]))
+  // Guarda el trabajo en este navegador para no perderlo al recargar.
+  const CLAVE = 'punto-medio:sesion:v1'
+  const [restaurado, setRestaurado] = useState(false)
+  useEffect(() => {
+    try {
+      const g = JSON.parse(localStorage.getItem(CLAVE) || 'null')
+      if (g?.posturas?.length) {
+        setPosturas(g.posturas)
+        setLineasRojas(g.lineasRojas || '')
+        setTerminosExtra(g.terminosExtra || [])
+        setTerminosQuitados(g.terminosQuitados || [])
+        setAnonActivo(g.anonActivo !== false)
+        if (g.analisis) {
+          setAnalisis(g.analisis)
+          setCorreo(g.correo || '')
+          setClausulas(g.clausulas || [])
+          setModoDemo(!!g.modoDemo)
+          setPantalla(g.pantalla || 2)
+        }
+      }
+    } catch {
+      /* sin almacenamiento disponible */
+    }
+    setRestaurado(true)
+  }, [])
+  useEffect(() => {
+    if (!restaurado) return
+    try {
+      const hayAlgo = posturas.some((p) => p.texto.trim()) || analisis
+      if (!hayAlgo) return localStorage.removeItem(CLAVE)
+      localStorage.setItem(
+        CLAVE,
+        JSON.stringify({ posturas, lineasRojas, terminosExtra, terminosQuitados, anonActivo, analisis, correo, clausulas, modoDemo, pantalla }),
+      )
+    } catch {
+      /* sin almacenamiento disponible */
+    }
+  }, [restaurado, posturas, lineasRojas, terminosExtra, terminosQuitados, anonActivo, analisis, correo, clausulas, modoDemo, pantalla])
+
+  const nuevaNegociacion = () => {
+    setPosturas([nuevaPostura()])
+    setLineasRojas('')
+    setTerminosExtra([])
+    setTerminosQuitados([])
+    setAnalisis(null)
+    setAnalisisAnterior(null)
+    setCorreo('')
+    setClausulas([])
+    setModoDemo(false)
+    setError('')
+    anonRef.current = null
+    setPantalla(1)
+    try {
+      localStorage.removeItem(CLAVE)
+    } catch {
+      /* nada */
+    }
+  }
+
+  // Anonimizador para pedir cláusulas: el del último análisis o uno nuevo si se recargó la página.
+  const obtenerAnon = () => anonRef.current || (anonActivo ? crearAnonimizador(terminos) : null)
+
   useEffect(() => {
     recargarHistorial()
   }, [])
@@ -1310,19 +1591,31 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white">
-      <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/85 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/85 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
           <button className="flex items-center gap-2.5" onClick={() => setPantalla(1)}>
             <Logo />
             <span className="font-serif text-xl font-medium text-marino-900">Punto Medio</span>
           </button>
-          <Pasos actual={pantalla} puedeAvanzar={!!analisis} irA={setPantalla} />
+          <div className="flex items-center gap-3">
+            <Pasos actual={pantalla} puedeAvanzar={!!analisis} irA={setPantalla} />
+            {(analisis || posturas.some((p) => p.texto.trim())) && (
+              <button
+                className="hidden rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-500 hover:border-marino-700 hover:text-marino-700 sm:block"
+                onClick={() => {
+                  if (window.confirm('¿Empezar una negociación nueva? Se borrará el trabajo actual de este navegador.')) nuevaNegociacion()
+                }}
+              >
+                Nueva negociación
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      {pantalla === 1 && <Portada onProbar={probarEjemplo} onPegar={() => refCaptura.current?.scrollIntoView({ behavior: 'smooth' })} />}
+      {pantalla === 1 && !analisis && <Portada onProbar={probarEjemplo} onPegar={() => refCaptura.current?.scrollIntoView({ behavior: 'smooth' })} />}
 
-      <main className="mx-auto max-w-6xl px-6 py-10">
+      <main className="mx-auto max-w-6xl px-6 py-10 print:hidden">
         {modoDemo && pantalla > 1 && (
           <div className="mb-6 rounded-xl bg-marino-50 px-4 py-3 text-sm text-marino-800">
             <span className="font-medium">Modo demostración.</span>{' '}
@@ -1343,6 +1636,7 @@ export default function App() {
               setActivo: setAnonActivo,
               terminos,
               onQuitar: (t) => setTerminosQuitados((q) => [...q, t]),
+              onAviso: () => setVerAviso(true),
               onAgregar: (t) => {
                 setTerminosQuitados((q) => q.filter((x) => x.toLowerCase() !== t.toLowerCase()))
                 setTerminosExtra((x) => [...x, t])
@@ -1363,6 +1657,7 @@ export default function App() {
           <Mapa
             analisis={analisis}
             anterior={analisisAnterior}
+            fuente={componerPosturas(posturas)}
             onAgregar={agregarPostura}
             filtro={filtro}
             setFiltro={setFiltro}
@@ -1389,20 +1684,28 @@ export default function App() {
             clausulas={clausulas}
             setClausula={(i, v) => setClausulas((c) => analisis.puntos.map((_, j) => (j === i ? v : c[j] || '')))}
             lineasRojas={lineasRojas}
-            anon={anonRef.current}
+            anon={obtenerAnon()}
             onVolver={() => setPantalla(3)}
           />
         )}
       </main>
 
-      <footer className="border-t border-slate-100">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-xs text-slate-400">
+      <footer className="border-t border-slate-100 print:hidden">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-xs text-slate-500">
           <span className="flex items-center gap-2">
             <Logo size={18} /> Punto Medio
           </span>
-          <span>Herramienta de apoyo para el abogado. El análisis no sustituye la revisión profesional del contrato.</span>
+          <span className="flex flex-wrap items-center gap-4">
+            <button className="underline hover:text-marino-700" onClick={() => setVerAviso(true)}>
+              Aviso de privacidad
+            </button>
+            <span>Herramienta de apoyo para el abogado. El análisis no sustituye la revisión profesional del contrato.</span>
+          </span>
         </div>
       </footer>
+
+      <Reporte analisis={analisis} fuente={componerPosturas(posturas)} />
+      {verAviso && <AvisoPrivacidad onCerrar={() => setVerAviso(false)} />}
     </div>
   )
 }
