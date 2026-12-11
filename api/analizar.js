@@ -134,9 +134,15 @@ async function llamarClaude(apiKey, system, mensaje, maxTokens, herramienta) {
     body: JSON.stringify(cuerpo),
   })
   if (!r.ok) {
-    console.error('Error de la API de Anthropic', r.status, await r.text())
+    const detalle = await r.text()
+    console.error('Error de la API de Anthropic', r.status, detalle)
     const e = new Error('api')
     e.status = 502
+    try {
+      e.detalle = `${r.status}: ${JSON.parse(detalle).error?.message || ''}`.slice(0, 300)
+    } catch {
+      e.detalle = String(r.status)
+    }
     throw e
   }
   return r.json()
@@ -213,6 +219,9 @@ MIS LÍNEAS ROJAS: ${rojas}`
     console.error(e)
     res
       .status(e.status || 500)
-      .json({ error: e.status === 502 ? 'El servicio de análisis no respondió correctamente. Intenta de nuevo.' : 'No se pudo interpretar el análisis. Intenta de nuevo.' })
+      .json({
+        error: e.status === 502 ? 'El servicio de análisis no respondió correctamente. Intenta de nuevo.' : 'No se pudo interpretar el análisis. Intenta de nuevo.',
+        detalle: e.detalle,
+      })
   }
 }
