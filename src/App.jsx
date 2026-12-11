@@ -286,7 +286,7 @@ function Postura({ postura, numero, ultima, onCambio, onBorrar, puedeBorrar }) {
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 p-3">
           <input
-            className="min-w-0 flex-1 rounded-lg border border-transparent px-2 py-1.5 text-sm font-medium text-marino-900 outline-none placeholder:font-normal placeholder:text-slate-400 hover:border-slate-200 focus:border-marino-700"
+            className="min-w-0 flex-1 basis-full rounded-lg border border-transparent px-2 py-1.5 text-sm font-medium text-marino-900 sm:basis-auto outline-none placeholder:font-normal placeholder:text-slate-400 hover:border-slate-200 focus:border-marino-700"
             placeholder="¿Quién?"
             value={postura.quien}
             onChange={(e) => set('quien')(e.target.value)}
@@ -481,7 +481,7 @@ function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRoja
   }
 
   return (
-    <div ref={refCaptura} className="grid scroll-mt-24 gap-6 lg:grid-cols-[1fr_320px]">
+    <div ref={refCaptura} className="grid scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section className="tarjeta p-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -975,7 +975,7 @@ function Correo({ correo, setCorreo, puntos, pendientes, onVolver, onClausulas }
   }
 
   return (
-    <div className="aparecer grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="aparecer grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section className="tarjeta p-6 md:p-8">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>

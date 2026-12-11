@@ -4,6 +4,7 @@
 
 body {
   @apply bg-white text-slate-800 antialiased;
+  overflow-x: clip;
   font-feature-settings: 'cv11', 'ss01';
 }
 
@@ -41,3 +42,6 @@ body {
   @page { margin: 16mm 14mm; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Que ningún contenido largo ensanche las columnas en pantallas angostas */
+.grid > *, .flex > * { min-width: 0; }
