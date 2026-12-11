@@ -63,8 +63,8 @@ function validar(datos) {
   return datos
 }
 
-// Tiempo máximo de la función (el análisis con cláusulas puede tardar más de 10 s).
-export const config = { maxDuration: 60 }
+// Tiempo máximo de la función: con documentos largos el análisis puede tardar un par de minutos.
+export const config = { maxDuration: 300 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -83,8 +83,9 @@ export default async function handler(req, res) {
     res.status(400).json({ error: 'El texto es demasiado corto para analizar.' })
     return
   }
-  if (String(texto).length > 60000) {
-    res.status(400).json({ error: 'El texto es demasiado largo. Pega solo la parte de la negociación.' })
+  // Límite de seguridad muy alto (aprox. 150 páginas); en la práctica no se alcanza.
+  if (String(texto).length > 500000) {
+    res.status(400).json({ error: 'El material es demasiado extenso para analizarlo de una vez. Divide la negociación o quita anexos que no estén a discusión.' })
     return
   }
 

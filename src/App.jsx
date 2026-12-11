@@ -389,9 +389,9 @@ function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRoja
           </button>
         </div>
 
-        <p className={`mt-3 pl-10 text-xs tabular-nums ${total > 60000 ? 'text-red-600' : 'text-slate-400'}`}>
+        <p className="mt-3 pl-10 text-xs tabular-nums text-slate-400">
           {posturas.length} {posturas.length === 1 ? 'postura' : 'posturas'} · {total.toLocaleString('es-MX')} caracteres
-          {total > 60000 && ' · demasiado largo, deja solo lo relevante de la negociación (máx. 60,000)'}
+          {total > 60000 && ' · material extenso, el análisis puede tardar un par de minutos'}
         </p>
       </section>
 
@@ -414,11 +414,11 @@ function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRoja
 
         {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
-        <button className="btn-primario w-full py-3.5 text-base" onClick={onAnalizar} disabled={cargando || total < 20 || total > 60000}>
+        <button className="btn-primario w-full py-3.5 text-base" onClick={onAnalizar} disabled={cargando || total < 20}>
           {cargando ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              Analizando… puede tardar medio minuto
+              Analizando… puede tardar un par de minutos
             </>
           ) : reanalisis ? (
             'Actualizar análisis'
