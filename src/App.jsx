@@ -952,6 +952,18 @@ function Correo({ correo, setCorreo, puntos, pendientes, onVolver, onClausulas }
       .map((p) => `- ${p.tema}: ${ESTADOS[p.estado].etiqueta.toLowerCase()}. ${p.siguiente_accion}`)
       .join('\n')
     const salvedad = 'Los temas abiertos no se consideran aceptados mientras no los cerremos por escrito, y el acuerdo queda sujeto a la versión final del contrato.'
+    // Si ya existe la sección, se agregan ahí los temas que faltan.
+    const lineas = correo.split('\n')
+    const iSeccion = lineas.findIndex((l) => /^\s*puntos por confirmar\s*:?\s*$/i.test(l))
+    if (iSeccion !== -1) {
+      let fin = iSeccion + 1
+      while (fin < lineas.length && /^\s*[-•]/.test(lineas[fin])) fin++
+      lineas.splice(fin, 0, ...lista.split('\n'))
+      let nuevo = lineas.join('\n')
+      if (!tieneSalvedad) nuevo = nuevo.replace(/(\n\s*(saludos|un saludo|quedo atent[oa]|gracias)[^\n]*\n?[^\n]*$)/i, '\n\n' + salvedad + '$1')
+      setCorreo(nuevo)
+      return
+    }
     const bloque = `\n\nPuntos por confirmar:\n${lista}${tieneSalvedad ? '' : '\n\n' + salvedad}`
     // Se inserta antes de la despedida si la encuentra.
     const m = correo.match(/\n\s*(saludos|un saludo|quedo atent[oa]|gracias)[^\n]*\n?[^\n]*$/i)
