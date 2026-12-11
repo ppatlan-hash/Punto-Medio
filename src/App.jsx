@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, guardarNegociacion, listarNegociaciones } from './supabase.js'
 import { extraerTexto, EXTENSIONES } from './archivos.js'
-import { TEXTO_EJEMPLO, LINEAS_ROJAS_EJEMPLO, ANALISIS_EJEMPLO } from './ejemplo.js'
+import { POSTURAS_EJEMPLO, LINEAS_ROJAS_EJEMPLO, ANALISIS_EJEMPLO } from './ejemplo.js'
 
 const ESTADOS = {
   aceptado: { etiqueta: 'Aceptado', plural: 'Aceptados', punto: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-700' },
@@ -248,36 +248,151 @@ function SubirArchivos({ setTexto }) {
   )
 }
 
-function Captura({ refCaptura, texto, setTexto, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir }) {
+const PARTES = { contraparte: 'Contraparte', nosotros: 'Nuestra parte', otro: 'Otro' }
+
+function nuevaPostura(extra = {}) {
+  return { id: Math.random().toString(36).slice(2), quien: '', parte: 'contraparte', fecha: '', texto: '', abierta: true, ...extra }
+}
+
+function componerPosturas(posturas) {
+  return posturas
+    .filter((p) => p.texto.trim())
+    .map((p, i) => {
+      const partes = [`POSTURA ${i + 1}`, PARTES[p.parte] || 'Otro', p.quien.trim(), p.fecha.trim()].filter(Boolean)
+      return `=== ${partes.join(' · ')} ===\n${p.texto.trim()}`
+    })
+    .join('\n\n')
+}
+
+function Postura({ postura, numero, ultima, onCambio, onBorrar, puedeBorrar }) {
+  const set = (campo) => (valor) => onCambio({ ...postura, [campo]: valor })
+  const resumen = postura.texto.trim().split('\n').find((l) => l.trim()) || 'Sin contenido todavía'
+
+  return (
+    <li className="relative pl-10">
+      <span
+        className={`absolute left-0 top-5 grid h-7 w-7 place-items-center rounded-full text-xs font-semibold tabular-nums ${
+          postura.parte === 'nosotros' ? 'bg-marino-700 text-white' : postura.parte === 'contraparte' ? 'bg-marino-100 text-marino-800' : 'bg-slate-100 text-slate-600'
+        }`}
+      >
+        {numero}
+      </span>
+      {!ultima && <span className="absolute bottom-[-20px] left-[13px] top-14 w-px bg-slate-200" aria-hidden="true" />}
+
+      <div className="rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center gap-2 p-3">
+          <input
+            className="min-w-0 flex-1 rounded-lg border border-transparent px-2 py-1.5 text-sm font-medium text-marino-900 outline-none placeholder:font-normal placeholder:text-slate-400 hover:border-slate-200 focus:border-marino-700"
+            placeholder="¿Quién?"
+            value={postura.quien}
+            onChange={(e) => set('quien')(e.target.value)}
+          />
+          <div className="flex rounded-full bg-slate-100 p-0.5 text-xs">
+            {Object.entries(PARTES).map(([k, v]) => (
+              <button
+                key={k}
+                onClick={() => set('parte')(k)}
+                className={`rounded-full px-2.5 py-1 transition ${postura.parte === k ? 'bg-white font-medium text-marino-800 shadow-sm' : 'text-slate-500 hover:text-marino-700'}`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <input
+            className="w-24 rounded-lg border border-transparent px-2 py-1.5 text-sm text-slate-600 outline-none placeholder:text-slate-400 hover:border-slate-200 focus:border-marino-700"
+            placeholder="Fecha"
+            value={postura.fecha}
+            onChange={(e) => set('fecha')(e.target.value)}
+          />
+          <button
+            className="rounded-full px-2 py-1 text-xs text-slate-500 hover:text-marino-700"
+            onClick={() => set('abierta')(!postura.abierta)}
+            aria-label={postura.abierta ? 'Contraer' : 'Expandir'}
+          >
+            {postura.abierta ? 'Contraer' : 'Editar'}
+          </button>
+          {puedeBorrar && (
+            <button className="rounded-full px-2 py-1 text-xs text-slate-400 hover:text-red-600" onClick={onBorrar} aria-label="Quitar postura">
+              Quitar
+            </button>
+          )}
+        </div>
+
+        {postura.abierta ? (
+          <div className="border-t border-slate-100 p-3">
+            <SubirArchivos setTexto={(fn) => onCambio((p) => ({ ...p, texto: typeof fn === 'function' ? fn(p.texto) : fn }))} />
+            <textarea
+              className="campo h-48 resize-y font-mono text-[13px]"
+              placeholder="Pega aquí el correo, los comentarios o las notas de esta postura…"
+              value={postura.texto}
+              onChange={(e) => set('texto')(e.target.value)}
+            />
+          </div>
+        ) : (
+          <button className="block w-full border-t border-slate-100 px-4 py-3 text-left" onClick={() => set('abierta')(true)}>
+            <span className="block truncate text-sm text-slate-600">{resumen}</span>
+            <span className="text-xs tabular-nums text-slate-400">{postura.texto.length.toLocaleString('es-MX')} caracteres</span>
+          </button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function Captura({ refCaptura, posturas, setPosturas, lineasRojas, setLineasRojas, onAnalizar, onEjemplo, cargando, error, historial, onAbrir, reanalisis }) {
+  const total = componerPosturas(posturas).length
+  const refFinal = useRef(null)
+
+  const cambiar = (id) => (valor) =>
+    setPosturas((lista) => lista.map((p) => (p.id === id ? (typeof valor === 'function' ? valor(p) : valor) : p)))
+
+  const agregar = () => {
+    setPosturas((lista) => [...lista.map((p) => ({ ...p, abierta: false })), nuevaPostura()])
+    setTimeout(() => refFinal.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+  }
+
   return (
     <div ref={refCaptura} className="grid scroll-mt-24 gap-6 lg:grid-cols-[1fr_320px]">
       <section className="tarjeta p-6">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl font-medium text-marino-900">Tu negociación</h2>
-            <p className="mt-1 text-sm text-slate-500">Sube archivos o pega correos, comentarios del documento o notas de llamada.</p>
+            <p className="mt-1 max-w-xl text-sm text-slate-500">
+              Agrega cada postura en el orden en que llegó: correos, documentos con comentarios o notas de llamada. La más reciente es la que cuenta.
+            </p>
           </div>
           <button className="btn-secundario" onClick={onEjemplo}>
             Usar ejemplo
           </button>
         </div>
-        <SubirArchivos setTexto={setTexto} />
-        <textarea
-          className="campo h-[360px] resize-y font-mono text-[13px]"
-          placeholder="De: ...&#10;Asunto: RE: Contrato marco – comentarios&#10;&#10;1. Responsabilidad: no aceptamos..."
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-        />
-        <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
-          <span className={`tabular-nums ${texto.length > 60000 ? 'text-red-600' : ''}`}>
-            {texto.length.toLocaleString('es-MX')} caracteres{texto.length > 60000 && ' · demasiado largo, deja solo la parte de la negociación (máx. 60,000)'}
-          </span>
-          {texto && (
-            <button className="hover:text-marino-700" onClick={() => setTexto('')}>
-              Limpiar
-            </button>
-          )}
+
+        <ol className="flex flex-col gap-5">
+          {posturas.map((p, i) => (
+            <Postura
+              key={p.id}
+              postura={p}
+              numero={i + 1}
+              ultima={i === posturas.length - 1}
+              onCambio={cambiar(p.id)}
+              onBorrar={() => setPosturas((lista) => lista.filter((x) => x.id !== p.id))}
+              puedeBorrar={posturas.length > 1}
+            />
+          ))}
+        </ol>
+
+        <div ref={refFinal} className="mt-5 pl-10">
+          <button
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-3 text-sm text-slate-600 transition hover:border-marino-700 hover:text-marino-700"
+            onClick={agregar}
+          >
+            <span className="text-lg leading-none">+</span> Agregar otra postura
+          </button>
         </div>
+
+        <p className={`mt-3 pl-10 text-xs tabular-nums ${total > 60000 ? 'text-red-600' : 'text-slate-400'}`}>
+          {posturas.length} {posturas.length === 1 ? 'postura' : 'posturas'} · {total.toLocaleString('es-MX')} caracteres
+          {total > 60000 && ' · demasiado largo, deja solo lo relevante de la negociación (máx. 60,000)'}
+        </p>
       </section>
 
       <aside className="flex flex-col gap-5">
@@ -299,12 +414,14 @@ function Captura({ refCaptura, texto, setTexto, lineasRojas, setLineasRojas, onA
 
         {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
-        <button className="btn-primario w-full py-3.5 text-base" onClick={onAnalizar} disabled={cargando || texto.trim().length < 20}>
+        <button className="btn-primario w-full py-3.5 text-base" onClick={onAnalizar} disabled={cargando || total < 20 || total > 60000}>
           {cargando ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
               Analizando… puede tardar medio minuto
             </>
+          ) : reanalisis ? (
+            'Actualizar análisis'
           ) : (
             'Analizar negociación'
           )}
@@ -366,7 +483,7 @@ function Guardar({ onGuardar }) {
   )
 }
 
-function Tabla({ puntos }) {
+function Tabla({ puntos, antes = [] }) {
   return (
     <div className="tarjeta overflow-hidden">
       <div className="overflow-x-auto">
@@ -397,6 +514,7 @@ function Tabla({ puntos }) {
                 </td>
                 <td className="px-5 py-4">
                   <ChipEstado estado={p.estado} />
+                  {antes[i] && <p className="mt-1.5 text-[11px] text-slate-400">antes: {ESTADOS[antes[i]]?.etiqueta.toLowerCase()}</p>}
                 </td>
                 <td className="px-5 py-4">
                   <Riesgo nivel={p.riesgo} />
@@ -411,14 +529,17 @@ function Tabla({ puntos }) {
   )
 }
 
-function Tarjetas({ puntos }) {
+function Tarjetas({ puntos, antes = [] }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {puntos.map((p, i) => (
         <article key={i} className="tarjeta aparecer flex flex-col p-6" style={{ animationDelay: `${i * 50}ms` }}>
           <div className="flex items-start justify-between gap-3">
             <h3 className="font-serif text-xl font-medium leading-snug text-marino-900">{p.tema}</h3>
-            <ChipEstado estado={p.estado} />
+            <div className="flex flex-col items-end gap-1">
+              <ChipEstado estado={p.estado} />
+              {antes[i] && <span className="text-[11px] text-slate-400">antes: {ESTADOS[antes[i]]?.etiqueta.toLowerCase()}</span>}
+            </div>
           </div>
           <div className="mt-5">
             <BarraPuntoMedio cercania={cercaniaDe(p)} />
@@ -449,7 +570,35 @@ function Tarjetas({ puntos }) {
   )
 }
 
-function Mapa({ analisis, filtro, setFiltro, vista, setVista, onCorreo, onEditar, onGuardar }) {
+const normalizar = (t) =>
+  String(t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\(.*?\)/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+function compararAnalisis(anterior, actual) {
+  if (!anterior) return { cambios: [], previo: {} }
+  const previos = anterior.puntos.map((p) => ({ clave: normalizar(p.tema), p }))
+  const previo = {}
+  const cambios = []
+  actual.puntos.forEach((p, i) => {
+    const clave = normalizar(p.tema)
+    const m = previos.find((x) => x.clave === clave) || previos.find((x) => x.clave && clave && (x.clave.includes(clave) || clave.includes(x.clave)))
+    if (!m) cambios.push({ tema: p.tema, tipo: 'nuevo', despues: p.estado })
+    else if (m.p.estado !== p.estado) {
+      previo[i] = m.p.estado
+      cambios.push({ tema: p.tema, tipo: 'estado', antes: m.p.estado, despues: p.estado })
+    }
+  })
+  return { cambios, previo }
+}
+
+function Mapa({ analisis, anterior, onAgregar, filtro, setFiltro, vista, setVista, onCorreo, onEditar, onGuardar }) {
+  const { cambios, previo } = useMemo(() => compararAnalisis(anterior, analisis), [anterior, analisis])
   const conteo = useMemo(() => {
     const c = { aceptado: 0, contrapropuesta: 0, rechazado: 0, pendiente: 0 }
     analisis.puntos.forEach((p) => (c[p.estado] = (c[p.estado] || 0) + 1))
@@ -501,6 +650,35 @@ function Mapa({ analisis, filtro, setFiltro, vista, setVista, onCorreo, onEditar
         </div>
       </section>
 
+      {anterior && (
+        <section className="tarjeta aparecer border-l-4 border-l-marino-700 p-5">
+          <p className="text-sm font-medium text-marino-900">Qué cambió con la última postura</p>
+          {cambios.length ? (
+            <ul className="mt-3 flex flex-col gap-2">
+              {cambios.map((c, i) => (
+                <li key={i} className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                  <span className="font-medium">{c.tema}</span>
+                  {c.tipo === 'nuevo' ? (
+                    <>
+                      <span className="text-xs text-slate-400">tema nuevo</span>
+                      <ChipEstado estado={c.despues} />
+                    </>
+                  ) : (
+                    <>
+                      <ChipEstado estado={c.antes} />
+                      <span className="text-slate-400">→</span>
+                      <ChipEstado estado={c.despues} />
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-slate-500">Ningún tema cambió de estado; revisa la tabla por si se movieron los detalles.</p>
+          )}
+        </section>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500">
           {puntos.length} {puntos.length === 1 ? 'tema' : 'temas'}
@@ -527,12 +705,21 @@ function Mapa({ analisis, filtro, setFiltro, vista, setVista, onCorreo, onEditar
         </div>
       </div>
 
-      {vista === 'tabla' ? <Tabla puntos={puntos} /> : <Tarjetas puntos={puntos} />}
+      {vista === 'tabla' ? (
+        <Tabla puntos={puntos} antes={puntos.map((p) => previo[analisis.puntos.indexOf(p)])} />
+      ) : (
+        <Tarjetas puntos={puntos} antes={puntos.map((p) => previo[analisis.puntos.indexOf(p)])} />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button className="btn-secundario" onClick={onEditar}>
-          ← Editar texto
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-secundario" onClick={onEditar}>
+            ← Editar posturas
+          </button>
+          <button className="btn-secundario" onClick={onAgregar}>
+            + Agregar nueva postura
+          </button>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <Guardar key={analisis.resumen} onGuardar={onGuardar} />
           <button className="btn-primario" onClick={onCorreo}>
@@ -705,7 +892,8 @@ function Clausulas({ puntos, clausulas, setClausula, onVolver }) {
 
 export default function App() {
   const [pantalla, setPantalla] = useState(1)
-  const [texto, setTexto] = useState('')
+  const [posturas, setPosturas] = useState(() => [nuevaPostura()])
+  const [analisisAnterior, setAnalisisAnterior] = useState(null)
   const [lineasRojas, setLineasRojas] = useState('')
   const [analisis, setAnalisis] = useState(null)
   const [correo, setCorreo] = useState('')
@@ -745,14 +933,16 @@ export default function App() {
     recargarHistorial()
   }
 
-  const analizar = async (textoAUsar = texto, lineasAUsar = lineasRojas) => {
+  const analizar = async (posturasAUsar = posturas, lineasAUsar = lineasRojas, previo = analisis) => {
     setError('')
     setCargando(true)
+    setAnalisisAnterior(previo)
+    const textoAUsar = componerPosturas(posturasAUsar)
     try {
       const r = await fetch('/api/analizar', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ texto: textoAUsar, lineasRojas: lineasAUsar }),
+        body: JSON.stringify({ texto: textoAUsar, lineasRojas: lineasAUsar, temasPrevios: previo ? previo.puntos.map((p) => p.tema) : [] }),
       })
       const tipo = r.headers.get('content-type') || ''
       if (!tipo.includes('application/json')) throw new Error('sin_api')
@@ -772,18 +962,28 @@ export default function App() {
     }
   }
 
+  const posturasEjemplo = () => POSTURAS_EJEMPLO.map((p, i) => nuevaPostura({ ...p, abierta: i === POSTURAS_EJEMPLO.length - 1 }))
+
   const usarEjemplo = () => {
-    setTexto(TEXTO_EJEMPLO)
+    setPosturas(posturasEjemplo())
     setLineasRojas(LINEAS_ROJAS_EJEMPLO)
   }
 
   const probarEjemplo = () => {
-    usarEjemplo()
+    const ej = posturasEjemplo()
+    setPosturas(ej)
+    setLineasRojas(LINEAS_ROJAS_EJEMPLO)
     refCaptura.current?.scrollIntoView({ behavior: 'smooth' })
-    analizar(TEXTO_EJEMPLO, LINEAS_ROJAS_EJEMPLO)
+    analizar(ej, LINEAS_ROJAS_EJEMPLO, null)
   }
 
-  const textoEsEjemplo = texto.trim() === TEXTO_EJEMPLO.trim()
+  const agregarPostura = () => {
+    setPosturas((lista) => [...lista.map((p) => ({ ...p, abierta: false })), nuevaPostura()])
+    setPantalla(1)
+    setTimeout(() => refCaptura.current?.scrollIntoView({ behavior: 'smooth' }), 100)
+  }
+
+  const textoEsEjemplo = componerPosturas(posturas) === componerPosturas(POSTURAS_EJEMPLO.map((p) => nuevaPostura(p)))
 
   return (
     <div className="min-h-screen bg-white">
@@ -812,8 +1012,9 @@ export default function App() {
         {pantalla === 1 && (
           <Captura
             refCaptura={refCaptura}
-            texto={texto}
-            setTexto={setTexto}
+            posturas={posturas}
+            setPosturas={setPosturas}
+            reanalisis={!!analisis}
             lineasRojas={lineasRojas}
             setLineasRojas={setLineasRojas}
             onAnalizar={() => analizar()}
@@ -821,12 +1022,14 @@ export default function App() {
             cargando={cargando}
             error={error}
             historial={historial}
-            onAbrir={(a) => cargar(a, false)}
+            onAbrir={(a) => { setAnalisisAnterior(null); cargar(a, false) }}
           />
         )}
         {pantalla === 2 && analisis && (
           <Mapa
             analisis={analisis}
+            anterior={analisisAnterior}
+            onAgregar={agregarPostura}
             filtro={filtro}
             setFiltro={setFiltro}
             vista={vista}

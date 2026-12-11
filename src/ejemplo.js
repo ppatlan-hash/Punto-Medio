@@ -160,3 +160,11 @@ Si te parece, con esto preparo la versión actualizada del contrato.
 Saludos,
 Andrea`,
 }
+
+// El mismo hilo, separado en las tres posturas en el orden en que llegaron.
+const [p1, p2, p3] = TEXTO_EJEMPLO.split(/\n\n---\n\n/)
+export const POSTURAS_EJEMPLO = [
+  { quien: 'Rodrigo Garza', parte: 'contraparte', fecha: '2 dic', texto: p1 },
+  { quien: 'Andrea Torres', parte: 'nosotros', fecha: '4 dic', texto: p2 },
+  { quien: 'Rodrigo Garza', parte: 'contraparte', fecha: '9 dic', texto: p3 },
+]

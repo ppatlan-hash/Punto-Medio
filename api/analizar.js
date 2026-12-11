@@ -29,6 +29,8 @@ Reglas adicionales:
 - El borrador de correo va dirigido a la contraparte, en tono profesional y natural, sin fórmulas rebuscadas ni la palabra "estimado". Propone la posición recomendada por tema y menciona lo que falta confirmar.
 - "cercania" es un número de 0 a 100 que indica qué tan cerca están las dos posturas en ese tema: 100 si ya hay acuerdo, alrededor de 60 si la diferencia es menor o de detalle, alrededor de 40 si sigue abierto sin respuesta, y menos de 20 si las posturas están muy lejos o hubo rechazo.
 - "redaccion" es el texto de la cláusula listo para llevar al contrato, en estilo contractual mexicano, claro y sin rebuscamientos. Si el tema está aceptado, redacta lo acordado tal cual. Si no, redacta una propuesta coherente con la siguiente acción recomendada y con las líneas rojas. Si el texto menciona el número de cláusula, encabeza con su ordinal y título (por ejemplo "QUINTA. PLAZO DE PAGO."). No inventes cifras, tasas, plazos ni nombres que no aparezcan; donde falte un dato escribe [__]. Llama a las partes por su rol (por ejemplo EL PRESTADOR y EL CLIENTE).
+- El texto puede venir dividido en posturas numeradas en orden cronológico ("=== POSTURA n · parte · quién · fecha ==="). "Nuestra parte" es la de quien usa la herramienta. Para cada tema, la postura más reciente prevalece sobre las anteriores.
+- Si se proporcionan TEMAS DEL ANÁLISIS ANTERIOR, usa exactamente esos mismos nombres para los temas que sigan en la negociación, y agrega temas nuevos solo si aparecen.
 - No uses markdown ni bloques de código. Solo el objeto JSON.`
 
 const ESTADOS = ['aceptado', 'contrapropuesta', 'rechazado', 'pendiente']
@@ -76,7 +78,7 @@ export default async function handler(req, res) {
     return
   }
 
-  const { texto, lineasRojas } = req.body || {}
+  const { texto, lineasRojas, temasPrevios } = req.body || {}
   if (!texto || String(texto).trim().length < 20) {
     res.status(400).json({ error: 'El texto es demasiado corto para analizar.' })
     return
@@ -86,7 +88,8 @@ export default async function handler(req, res) {
     return
   }
 
-  const mensaje = `TEXTO DE LA NEGOCIACIÓN:\n${texto}\n\nMIS LÍNEAS ROJAS:\n${lineasRojas?.trim() || '(no se proporcionaron)'}`
+  const previos = Array.isArray(temasPrevios) && temasPrevios.length ? `\n\nTEMAS DEL ANÁLISIS ANTERIOR:\n${temasPrevios.map((t) => '- ' + String(t)).join('\n')}` : ''
+  const mensaje = `TEXTO DE LA NEGOCIACIÓN:\n${texto}\n\nMIS LÍNEAS ROJAS:\n${lineasRojas?.trim() || '(no se proporcionaron)'}${previos}`
 
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
