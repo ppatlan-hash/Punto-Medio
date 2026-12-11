@@ -17,7 +17,7 @@ const RIESGOS = {
   bajo: { etiqueta: 'Bajo', clase: 'text-emerald-600', barras: 1 },
 }
 
-const PASOS = ['Captura', 'Mapa', 'Correo']
+const PASOS = ['Captura', 'Mapa', 'Correo', 'Cláusulas']
 
 const cercaniaDe = (p) => (typeof p.cercania === 'number' ? p.cercania : CERCANIA_POR_ESTADO[p.estado] ?? 40)
 
@@ -450,26 +450,38 @@ function Mapa({ analisis, filtro, setFiltro, vista, setVista, onCorreo, onEditar
   )
 }
 
+async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto)
+  } catch {
+    const t = document.createElement('textarea')
+    t.value = texto
+    document.body.appendChild(t)
+    t.select()
+    document.execCommand('copy')
+    t.remove()
+  }
+}
+
+function BotonCopiar({ texto, etiqueta = 'Copiar', primario = false }) {
+  const [copiado, setCopiado] = useState(false)
+  return (
+    <button
+      className={copiado ? 'btn bg-emerald-600 text-white' : primario ? 'btn-primario' : 'btn-secundario px-4 py-1.5'}
+      onClick={async () => {
+        await copiarTexto(texto)
+        setCopiado(true)
+        setTimeout(() => setCopiado(false), 2000)
+      }}
+    >
+      {copiado ? '✓ Copiado' : etiqueta}
+    </button>
+  )
+}
+
 /* ---------------- Pantalla 3 ---------------- */
 
-function Correo({ correo, setCorreo, pendientes, onVolver }) {
-  const [copiado, setCopiado] = useState(false)
-
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(correo)
-    } catch {
-      const t = document.createElement('textarea')
-      t.value = correo
-      document.body.appendChild(t)
-      t.select()
-      document.execCommand('copy')
-      t.remove()
-    }
-    setCopiado(true)
-    setTimeout(() => setCopiado(false), 2000)
-  }
-
+function Correo({ correo, setCorreo, pendientes, onVolver, onClausulas }) {
   return (
     <div className="aparecer grid gap-6 lg:grid-cols-[1fr_320px]">
       <section className="tarjeta p-6 md:p-8">
@@ -478,9 +490,7 @@ function Correo({ correo, setCorreo, pendientes, onVolver }) {
             <h2 className="font-serif text-2xl font-medium text-marino-900">Borrador para la contraparte</h2>
             <p className="mt-1 text-sm text-slate-500">Edítalo directamente antes de copiarlo.</p>
           </div>
-          <button className={copiado ? 'btn bg-emerald-600 text-white' : 'btn-primario'} onClick={copiar}>
-            {copiado ? '✓ Copiado' : 'Copiar correo'}
-          </button>
+          <BotonCopiar texto={correo} etiqueta="Copiar correo" primario />
         </div>
         <textarea
           className="w-full resize-y rounded-xl border border-slate-200 bg-white p-6 font-serif text-[17px] leading-8 text-slate-800 outline-none focus:border-marino-700 focus:ring-4 focus:ring-marino-100"
@@ -509,10 +519,90 @@ function Correo({ correo, setCorreo, pendientes, onVolver }) {
             <p className="mt-4 text-sm text-slate-400">No hay decisiones pendientes.</p>
           )}
         </section>
+        <button className="btn-primario" onClick={onClausulas}>
+          Redactar cláusulas →
+        </button>
         <button className="btn-secundario" onClick={onVolver}>
           ← Volver al mapa
         </button>
       </aside>
+    </div>
+  )
+}
+
+/* ---------------- Pantalla 4 ---------------- */
+
+function TextoEditable({ valor, onChange }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = ref.current
+    if (el) {
+      el.style.height = 'auto'
+      el.style.height = el.scrollHeight + 'px'
+    }
+  }, [valor])
+  return (
+    <textarea
+      ref={ref}
+      rows={3}
+      className="w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent p-0 font-serif text-[16px] leading-7 text-slate-800 outline-none transition hover:border-slate-200 focus:border-marino-700 focus:bg-white focus:p-3"
+      value={valor}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+}
+
+function Clausulas({ puntos, clausulas, setClausula, onVolver }) {
+  const visibles = puntos.map((p, i) => ({ p, i })).filter(({ i }) => clausulas[i])
+  const todas = visibles.map(({ i }) => clausulas[i]).join('\n\n')
+  const acordadas = visibles.filter(({ p }) => p.estado === 'aceptado').length
+
+  return (
+    <div className="aparecer flex flex-col gap-6">
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-3xl font-medium text-marino-900">Cláusulas</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
+            Redacción sugerida para llevar al contrato: {acordadas} con texto acordado y {visibles.length - acordadas} como propuesta para la siguiente ronda. Puedes
+            editar cada una antes de copiarla. Revísalas antes de integrarlas al documento.
+          </p>
+        </div>
+        {visibles.length > 0 && <BotonCopiar texto={todas} etiqueta="Copiar todas" primario />}
+      </section>
+
+      {visibles.length === 0 ? (
+        <div className="tarjeta p-8 text-sm text-slate-500">Este análisis no incluye redacción de cláusulas. Vuelve a analizar la negociación para generarlas.</div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {visibles.map(({ p, i }, n) => {
+            const final = p.estado === 'aceptado'
+            return (
+              <article key={i} className="tarjeta aparecer p-6 md:p-8" style={{ animationDelay: `${n * 50}ms` }}>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <h3 className="font-medium text-marino-900">{p.tema}</h3>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${final ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
+                    >
+                      {final ? 'Texto acordado' : 'Propuesta'}
+                    </span>
+                  </div>
+                  <BotonCopiar texto={clausulas[i]} />
+                </div>
+                <div className={`border-l-2 pl-5 ${final ? 'border-emerald-400' : 'border-amber-300'}`}>
+                  <TextoEditable valor={clausulas[i]} onChange={(v) => setClausula(i, v)} />
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      <div>
+        <button className="btn-secundario" onClick={onVolver}>
+          ← Volver al correo
+        </button>
+      </div>
     </div>
   )
 }
@@ -525,6 +615,7 @@ export default function App() {
   const [lineasRojas, setLineasRojas] = useState('')
   const [analisis, setAnalisis] = useState(null)
   const [correo, setCorreo] = useState('')
+  const [clausulas, setClausulas] = useState([])
   const [filtro, setFiltro] = useState(null)
   const [vista, setVista] = useState('tabla')
   const [cargando, setCargando] = useState(false)
@@ -545,13 +636,18 @@ export default function App() {
   const cargar = (datos, demo) => {
     setAnalisis(datos)
     setCorreo(datos.borrador_correo)
+    setClausulas((datos.puntos || []).map((p) => p.redaccion || ''))
     setFiltro(null)
     setModoDemo(demo)
     setPantalla(2)
   }
 
   const guardar = async (titulo) => {
-    await guardarNegociacion(titulo, { ...analisis, borrador_correo: correo })
+    await guardarNegociacion(titulo, {
+      ...analisis,
+      borrador_correo: correo,
+      puntos: analisis.puntos.map((p, i) => ({ ...p, redaccion: clausulas[i] ?? p.redaccion })),
+    })
     recargarHistorial()
   }
 
@@ -646,7 +742,23 @@ export default function App() {
             onGuardar={guardar}
           />
         )}
-        {pantalla === 3 && analisis && <Correo correo={correo} setCorreo={setCorreo} pendientes={analisis.decisiones_pendientes || []} onVolver={() => setPantalla(2)} />}
+        {pantalla === 3 && analisis && (
+          <Correo
+            correo={correo}
+            setCorreo={setCorreo}
+            pendientes={analisis.decisiones_pendientes || []}
+            onVolver={() => setPantalla(2)}
+            onClausulas={() => setPantalla(4)}
+          />
+        )}
+        {pantalla === 4 && analisis && (
+          <Clausulas
+            puntos={analisis.puntos}
+            clausulas={clausulas}
+            setClausula={(i, v) => setClausulas((c) => c.map((x, j) => (j === i ? v : x)))}
+            onVolver={() => setPantalla(3)}
+          />
+        )}
       </main>
 
       <footer className="border-t border-slate-100">

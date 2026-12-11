@@ -73,6 +73,8 @@ export const ANALISIS_EJEMPLO = {
       siguiente_accion: 'Aceptar la inversión de la carga de la prueba solo si se mantienen expresamente las excluyentes (caso fortuito, vicios propios, embalaje).',
       evidencia: '“la carga de la prueba debe estar del lado del transportista”',
       cercania: 70,
+      redaccion:
+        "OCTAVA. RESPONSABILIDAD. EL PRESTADOR será responsable de los daños o pérdidas que sufra la mercancía desde su recolección y hasta su entrega, salvo que acredite que derivan de caso fortuito o fuerza mayor, vicios propios de la mercancía, embalaje deficiente a cargo de EL CLIENTE o cualquier otra causa no imputable a EL PRESTADOR. Corresponderá a EL PRESTADOR la carga de la prueba respecto de la causa del daño o pérdida.",
     },
     {
       tema: 'Tope de responsabilidad',
@@ -83,6 +85,8 @@ export const ANALISIS_EJEMPLO = {
       siguiente_accion: 'Proponer como tope el valor declarado de la mercancía, condicionado a que esté amparado por la póliza y a que el cliente declare el valor por escrito en cada embarque.',
       evidencia: '“Nuestro comité no aprueba ningún tope por debajo del valor de la mercancía.”',
       cercania: 15,
+      redaccion:
+        "NOVENA. LÍMITE DE RESPONSABILIDAD. La responsabilidad de EL PRESTADOR por daño o pérdida de la mercancía no excederá del valor que EL CLIENTE declare por escrito para cada embarque, siempre que dicho valor se encuentre amparado por la póliza de seguro a que se refiere la cláusula Décima. Si EL CLIENTE omite declarar el valor de un embarque, la responsabilidad de EL PRESTADOR se limitará a lo previsto en la legislación aplicable al autotransporte federal de carga.",
     },
     {
       tema: 'Plazo de pago',
@@ -93,6 +97,8 @@ export const ANALISIS_EJEMPLO = {
       siguiente_accion: 'Reflejar en la cláusula 5 y fijar la tasa de interés moratorio.',
       evidencia: '“Pago a 45 días con moratorios: aceptado.”',
       cercania: 100,
+      redaccion:
+        "QUINTA. PLAZO DE PAGO. EL CLIENTE pagará cada factura dentro de los 45 (cuarenta y cinco) días naturales siguientes a su recepción. A partir del día 46 (cuarenta y seis), las cantidades vencidas y no pagadas causarán intereses moratorios a razón de [__]% mensual hasta la fecha de su pago total.",
     },
     {
       tema: 'Seguro de carga',
@@ -103,6 +109,8 @@ export const ANALISIS_EJEMPLO = {
       siguiente_accion: 'Confirmar con la aseguradora que la suma asegurada cubre el valor declarado que se negocie en el tope.',
       evidencia: '“Seguro: aceptado en los términos que comentas.”',
       cercania: 100,
+      redaccion:
+        "DÉCIMA. SEGURO DE CARGA. EL PRESTADOR contratará y mantendrá vigente durante la vigencia de este contrato una póliza de seguro de carga que ampare la mercancía transportada, y entregará a EL CLIENTE copia de dicha póliza antes del primer embarque.",
     },
     {
       tema: 'Penas por retraso',
@@ -113,6 +121,8 @@ export const ANALISIS_EJEMPLO = {
       siguiente_accion: 'Dar seguimiento la próxima semana; no ceder en el tope ni en las exclusiones.',
       evidencia: '“lo estoy revisando con operaciones, te confirmo la próxima semana”',
       cercania: 40,
+      redaccion:
+        "DÉCIMA SEGUNDA. PENA CONVENCIONAL POR RETRASO. Por cada día natural de retraso en la entrega imputable a EL PRESTADOR, éste pagará a EL CLIENTE una pena convencional equivalente al 2% (dos por ciento) del flete del embarque correspondiente, sin que el total exceda del 10% (diez por ciento) de dicho flete. No se considerarán imputables a EL PRESTADOR los retrasos derivados de bloqueos carreteros, cierres o actos de autoridad, caso fortuito o fuerza mayor.",
     },
     {
       tema: 'Jurisdicción',
@@ -123,6 +133,8 @@ export const ANALISIS_EJEMPLO = {
       siguiente_accion: 'Aceptar la mediación previa y proponer Guadalajara o, como alternativa, la Ciudad de México como sede neutral.',
       evidencia: '“mediación previa obligatoria de 30 días y, si no hay acuerdo, tribunales de Monterrey”',
       cercania: 60,
+      redaccion:
+        "VIGÉSIMA. SOLUCIÓN DE CONTROVERSIAS Y JURISDICCIÓN. Las partes se obligan a intentar resolver cualquier controversia derivada de este contrato mediante mediación, durante un plazo de 30 (treinta) días naturales contados a partir de que una de ellas notifique por escrito a la otra la existencia de la controversia. De no alcanzarse un acuerdo en ese plazo, las partes se someten a la jurisdicción de los tribunales competentes de la ciudad de Guadalajara, Jalisco, y renuncian a cualquier otro fuero que pudiera corresponderles por razón de sus domicilios presentes o futuros.",
     },
   ],
   decisiones_pendientes: [
